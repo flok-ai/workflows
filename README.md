@@ -31,7 +31,7 @@ The run succeeds when the step log shows the model's report of the smoke test ou
 
 ### `foreman`
 
-[`templates/foreman.yaml`](templates/foreman.yaml) registers the run with one `POST /api/runs`. It sends the workflow type from Argo’s `workflows.argoproj.io/workflow-template` label, the repository, the issue number and a model for each step. Initial release uses the same configured model for planner and coder. The script logs the returned run ID and exposes it as the `run-id` output parameter.
+[`templates/foreman.yaml`](templates/foreman.yaml) registers the run with one `POST /api/runs`. It sends the workflow type, hard-coded in each template's foreman step (`workflow-type: initial-release`), the repository, the issue number and a model for each step. Initial release uses the same configured model for planner and coder. The script logs the returned run ID and exposes it as the `run-id` output parameter.
 
 Callers pass `repository`, `issue` and `model` to `templateRef: {name: foreman, template: foreman}`. The template-level identity, mount and deadline travel with the reference. Node 24 runs [`scripts/foreman.ts`](scripts/foreman.ts) from a ConfigMap with native type stripping and no runtime npm dependencies.
 
@@ -125,6 +125,7 @@ ESLint checks code style; Argo lint and rendering check manifest structure only.
 | 2026-11-19 | #11: planner and coder get GitHub tokens from the token broker, not the shared PAT. Each main container mounts a 10-minute ServiceAccount token (audience `token-broker`) at `/var/run/secrets/broker`, sets `GH_TOKEN_BROKER_URL`, and the pod carries the `ai-native-sdlc/repository` annotation; the broker picks the scope from the ServiceAccount and that annotation. PRs are now opened by the App (`julieio-ai-sdlc[bot]`) while commits stay authored and signed by `julieio-goose`. The PAT remains mounted until infrastructure removes it; the entrypoint ignores it when the broker URL is set. The broker mount is removed from `wait` by the pod patch. Generated-pod, Verified and log checks are human-run. |
 | 2026-11-22 | #24 renames the planner and coder pod annotation to `flok-ai.com/repo` to use the shared flok Kubernetes prefix. The annotation still takes its value from the `repository` workflow parameter. Deploy the broker and apply the templates in the same cutover before submitting another workflow. |
 | 2026-11-29 | #26 and ADR-017 supersede the HMAC credential flow above. Project separate pod-bound tokens for platform-services and the GitHub broker. Foreman registers the run in one call, and platform-services associates agent calls with the run and pod. Coordinate the hard switch through flok#41. |
+| 2026-11-29 | The workflow type is a literal foreman argument in each template, not Argo's `workflows.argoproj.io/workflow-template` label. Argo keeps Workflow labels as flat keys, so the expression `{{=workflow.labels['…']}}` stayed unresolved and platform-services rejected the registration with `400` (run `initial-release-mhqbj`). A literal step argument isn't a Workflow parameter, so submitters can't change it. Foreman now rejects a type that doesn't match platform-services' pattern. |
 
 ## License
 

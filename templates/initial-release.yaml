@@ -30,6 +30,9 @@ spec:
               template: foreman
             arguments:
               parameters:
+                # Hard-coded per template; must match metadata.name.
+                - name: workflow-type
+                  value: initial-release
                 - name: repository
                   value: "{{workflow.parameters.repository}}"
                 - name: issue
