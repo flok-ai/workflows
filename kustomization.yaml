@@ -12,6 +12,8 @@ configMapGenerator:
     files:
       - recipes/planner.yaml
       - recipes/coder.yaml
+      - recipes/reviewer.yaml
+      - recipes/coder-fix.yaml
 generatorOptions:
   # The mount lives inside an Argo template, outside Kustomize's Pod references.
   disableNameSuffixHash: true

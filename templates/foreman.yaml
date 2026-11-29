@@ -17,7 +17,11 @@ spec:
       - name: workflow-type
       - name: repository
       - name: issue
-      - name: model
+      - name: planner_model
+        value: openai/gpt-5.2-codex
+      - name: coder_model
+        value: openai/gpt-5.2-codex
+      - name: reviewer_model
         value: openai/gpt-5.2-codex
   templates:
     # Reuse via templateRef: {name: foreman, template: foreman}.
@@ -33,7 +37,9 @@ spec:
           - name: workflow-type
           - name: repository
           - name: issue
-          - name: model
+          - name: planner_model
+          - name: coder_model
+          - name: reviewer_model
       # Argo mirrors main mounts into wait; remove the credential copies after
       # pod construction. The executor keeps its own argo-executor API token.
       podSpecPatch: |
@@ -68,8 +74,12 @@ spec:
             value: "{{inputs.parameters.repository}}"
           - name: TASK_ISSUE
             value: "{{inputs.parameters.issue}}"
-          - name: GOOSE_MODEL
-            value: "{{inputs.parameters.model}}"
+          - name: PLANNER_MODEL
+            value: "{{inputs.parameters.planner_model}}"
+          - name: CODER_MODEL
+            value: "{{inputs.parameters.coder_model}}"
+          - name: REVIEWER_MODEL
+            value: "{{inputs.parameters.reviewer_model}}"
         volumeMounts:
           - name: foreman-scripts
             mountPath: /scripts
