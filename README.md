@@ -96,14 +96,14 @@ Requires Node.js 24/npm for linting, kubectl (with Kustomize), and Argo CLI 4.1.
 ```sh
 npm ci
 npm run lint
-node --test
+npm test
 kubectl kustomize . > /tmp/foreman-manifests.yaml
 argo lint --offline templates/
 argo lint --offline /tmp/foreman-manifests.yaml
 git diff --check
 ```
 
-[CI](.github/workflows/ci.yml) runs `npm run lint` and Argo 4.1.6 offline lint on source templates and the rendered Kustomize bundle for pull requests to `main`, pushes to `main`, and manual runs.
+[CI](.github/workflows/ci.yml) runs `npm run lint`, `npm test`, and Argo 4.1.6 offline lint on source templates and the rendered Kustomize bundle for pull requests to `main`, pushes to `main`, and manual runs.
 
 Use `npm run lint:fix` to apply style fixes. [`eslint.config.mjs`](eslint.config.mjs) requires braces for every conditional/loop body, one property per line in multi-property objects and TypeScript types, and one element per line in arrays with three or more elements or multiline elements. Short lists stay compact.
 

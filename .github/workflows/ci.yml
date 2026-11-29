@@ -30,6 +30,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - name: Install Argo
         env:
           ARGO_VERSION: v4.1.6

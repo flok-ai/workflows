@@ -4,7 +4,8 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "lint": "eslint . --max-warnings=0",
-    "lint:fix": "npm run lint -- --fix"
+    "lint:fix": "npm run lint -- --fix",
+    "test": "node --test"
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "5.10.0",
