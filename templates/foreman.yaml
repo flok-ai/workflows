@@ -39,11 +39,6 @@ spec:
             volumeMounts:
               - mountPath: /mainctrfs/var/run/secrets/platform-services
                 $patch: delete
-      metadata:
-        annotations:
-          azure.workload.identity/skip-containers: "init;wait"
-        labels:
-          azure.workload.identity/use: "true"
       outputs:
         parameters:
           - name: run-id

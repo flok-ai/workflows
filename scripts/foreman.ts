@@ -15,9 +15,9 @@ async function main() {
   if (!WORKFLOW_TYPE || !TASK_REPOSITORY || !GOOSE_MODEL) {
     fail('WORKFLOW_TYPE, TASK_REPOSITORY and GOOSE_MODEL are required');
   }
-  const issue = Number(TASK_ISSUE);
-  if (!TASK_ISSUE || !/^\d+$/.test(TASK_ISSUE) || !Number.isSafeInteger(issue) || issue <= 0) {
-    fail('TASK_ISSUE must be a positive integer');
+  const issueNumber = Number(TASK_ISSUE);
+  if (!TASK_ISSUE || !/^\d+$/.test(TASK_ISSUE) || issueNumber <= 0 || issueNumber > 2_147_483_647) {
+    fail('TASK_ISSUE must be a positive 32-bit integer');
   }
 
   const token = (await readFile('/var/run/secrets/platform-services/token', 'utf8')).trim();
@@ -34,8 +34,8 @@ async function main() {
     body: JSON.stringify({
       workflowType: WORKFLOW_TYPE,
       repository: TASK_REPOSITORY,
-      issue,
-      models: {
+      issueNumber,
+      stepModels: {
         planner: GOOSE_MODEL,
         coder: GOOSE_MODEL,
       },

@@ -96,6 +96,7 @@ Requires Node.js 24/npm for linting, kubectl (with Kustomize), and Argo CLI 4.1.
 ```sh
 npm ci
 npm run lint
+node --test
 kubectl kustomize . > /tmp/foreman-manifests.yaml
 argo lint --offline templates/
 argo lint --offline /tmp/foreman-manifests.yaml
