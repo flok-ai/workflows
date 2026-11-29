@@ -46,8 +46,11 @@ prompt: |
 
      gh pr review "$TASK_PR_URL" --comment --body-file /workspace/review.md
 
-     Only after the command succeeds, write the matching verdict without a
-     trailing newline to /workspace/.review-verdict, using printf '%s'.
+     Only after the command succeeds, run exactly one of these, matching your verdict:
+
+     printf '%s' approve > /workspace/.review-verdict
+     printf '%s' changes_requested > /workspace/.review-verdict
+
      Aside from posting that review, keep GitHub access read-only. Do not
      commit, push, edit the PR, or submit a GitHub approval or change request.
 
