@@ -15,6 +15,10 @@ async function main() {
   if (!WORKFLOW_TYPE || !TASK_REPOSITORY || !GOOSE_MODEL) {
     fail('WORKFLOW_TYPE, TASK_REPOSITORY and GOOSE_MODEL are required');
   }
+  // Same pattern as platform-services; catches an unsubstituted Argo tag before the request.
+  if (!/^[a-z0-9][a-z0-9.-]*$/.test(WORKFLOW_TYPE)) {
+    fail('WORKFLOW_TYPE is not a workflow type name: ' + JSON.stringify(WORKFLOW_TYPE));
+  }
   const issueNumber = Number(TASK_ISSUE);
   if (!TASK_ISSUE || !/^\d+$/.test(TASK_ISSUE) || issueNumber <= 0 || issueNumber > 2_147_483_647) {
     fail('TASK_ISSUE must be a positive 32-bit integer');

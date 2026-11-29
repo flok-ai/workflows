@@ -14,6 +14,7 @@ spec:
     secondsAfterCompletion: 300
   arguments:
     parameters:
+      - name: workflow-type
       - name: repository
       - name: issue
       - name: model
@@ -28,6 +29,8 @@ spec:
       activeDeadlineSeconds: 180
       inputs:
         parameters:
+          # Literal in each calling template, not a Workflow parameter: submitters can't change it.
+          - name: workflow-type
           - name: repository
           - name: issue
           - name: model
@@ -60,8 +63,7 @@ spec:
         command: [node, /scripts/foreman.ts]
         env:
           - name: WORKFLOW_TYPE
-            # The controller sets this label at runtime, so offline lint cannot resolve a simple tag.
-            value: "{{=workflow.labels['workflows.argoproj.io/workflow-template']}}"
+            value: "{{inputs.parameters.workflow-type}}"
           - name: TASK_REPOSITORY
             value: "{{inputs.parameters.repository}}"
           - name: TASK_ISSUE
