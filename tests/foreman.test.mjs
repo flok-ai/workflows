@@ -8,7 +8,9 @@ test('Foreman sends the strict platform-services run registration body', async (
     WORKFLOW_TYPE: 'initial-release',
     TASK_REPOSITORY: 'owner/repo',
     TASK_ISSUE: '26',
-    GOOSE_MODEL: 'example/model',
+    PLANNER_MODEL: 'example/planner',
+    CODER_MODEL: 'example/coder',
+    REVIEWER_MODEL: 'example/reviewer',
   });
   t.mock.method(fs, 'readFile', async () => 'test-token');
   const write = Promise.withResolvers();
@@ -36,8 +38,9 @@ test('Foreman sends the strict platform-services run registration body', async (
     repository: 'owner/repo',
     issueNumber: 26,
     stepModels: {
-      planner: 'example/model',
-      coder: 'example/model',
+      planner: 'example/planner',
+      coder: 'example/coder',
+      reviewer: 'example/reviewer',
     },
   });
 });

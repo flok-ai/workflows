@@ -10,10 +10,15 @@ async function main() {
     WORKFLOW_TYPE,
     TASK_REPOSITORY,
     TASK_ISSUE,
-    GOOSE_MODEL,
+    PLANNER_MODEL,
+    CODER_MODEL,
+    REVIEWER_MODEL,
   } = process.env;
-  if (!WORKFLOW_TYPE || !TASK_REPOSITORY || !GOOSE_MODEL) {
-    fail('WORKFLOW_TYPE, TASK_REPOSITORY and GOOSE_MODEL are required');
+  if (!WORKFLOW_TYPE || !TASK_REPOSITORY) {
+    fail('WORKFLOW_TYPE and TASK_REPOSITORY are required');
+  }
+  if (!PLANNER_MODEL || !CODER_MODEL || !REVIEWER_MODEL) {
+    fail('PLANNER_MODEL, CODER_MODEL and REVIEWER_MODEL are required');
   }
   // Same pattern as platform-services; catches an unsubstituted Argo tag before the request.
   if (!/^[a-z0-9][a-z0-9.-]*$/.test(WORKFLOW_TYPE)) {
@@ -40,8 +45,9 @@ async function main() {
       repository: TASK_REPOSITORY,
       issueNumber,
       stepModels: {
-        planner: GOOSE_MODEL,
-        coder: GOOSE_MODEL,
+        planner: PLANNER_MODEL,
+        coder: CODER_MODEL,
+        reviewer: REVIEWER_MODEL,
       },
     }),
     redirect: 'error',

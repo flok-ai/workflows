@@ -1,4 +1,6 @@
-MODEL ?= openai/gpt-5.2-codex
+PLANNER_MODEL ?= openai/gpt-5.2-codex
+CODER_MODEL ?= openai/gpt-5.2-codex
+REVIEWER_MODEL ?= openai/gpt-5.2-codex
 template ?= initial-release
 
 bundle_initial-release := .
@@ -8,10 +10,10 @@ bundle_initial-release := .
 help:
 	@printf '%s\n' \
 	  'make update-workflow [template=name]    Render, lint, and apply the template bundle' \
-	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [MODEL=model] [template=name]' \
+	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [template=name]' \
 	  '                                      Submit and watch a workflow run' \
 	  'template defaults to initial-release. Updates support the initial-release bundle.' \
-	  'Set ACR to your registry host ending in .azurecr.io. MODEL defaults to openai/gpt-5.2-codex.'
+	  'Set ACR to your registry host ending in .azurecr.io. Each model defaults to openai/gpt-5.2-codex.'
 
 update-workflow:
 	$(if $(bundle_$(template)),,$(error No Kustomize bundle configured for template '$(template)'))
@@ -28,5 +30,7 @@ submit-workflow:
 	  -p acr='$(ACR)' \
 	  -p repository='$(REPOSITORY)' \
 	  -p issue='$(ISSUE)' \
-	  -p model='$(MODEL)' \
+	  -p planner_model='$(PLANNER_MODEL)' \
+	  -p coder_model='$(CODER_MODEL)' \
+	  -p reviewer_model='$(REVIEWER_MODEL)' \
 	  --watch --log

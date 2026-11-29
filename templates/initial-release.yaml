@@ -19,7 +19,11 @@ spec:
       - name: repository
       - name: issue
       - name: acr
-      - name: model
+      - name: planner_model
+        value: openai/gpt-5.2-codex
+      - name: coder_model
+        value: openai/gpt-5.2-codex
+      - name: reviewer_model
         value: openai/gpt-5.2-codex
   templates:
     - name: initial-release
@@ -37,12 +41,29 @@ spec:
                   value: "{{workflow.parameters.repository}}"
                 - name: issue
                   value: "{{workflow.parameters.issue}}"
-                - name: model
-                  value: "{{workflow.parameters.model}}"
+                - name: planner_model
+                  value: "{{workflow.parameters.planner_model}}"
+                - name: coder_model
+                  value: "{{workflow.parameters.coder_model}}"
+                - name: reviewer_model
+                  value: "{{workflow.parameters.reviewer_model}}"
         - - name: planner
             template: planner
         - - name: coder
             template: coder
+        - - name: reviewer
+            template: reviewer
+            arguments:
+              parameters:
+                - name: pr-url
+                  value: "{{steps.coder.outputs.parameters.pr-url}}"
+        - - name: coder-fix
+            template: coder-fix
+            when: "{{steps.reviewer.outputs.parameters.verdict}} == changes_requested"
+            arguments:
+              parameters:
+                - name: pr-url
+                  value: "{{steps.coder.outputs.parameters.pr-url}}"
     - name: planner
       serviceAccountName: planner
       automountServiceAccountToken: false
@@ -108,7 +129,7 @@ spec:
           - name: GOOSE_PROVIDER
             value: vercel_ai_gateway
           - name: GOOSE_MODEL
-            value: "{{workflow.parameters.model}}"
+            value: "{{workflow.parameters.planner_model}}"
           - name: GOOSE_MODE
             value: auto
           - name: GOOSE_TELEMETRY_ENABLED
@@ -166,6 +187,11 @@ spec:
                 $patch: delete
               - mountPath: /mainctrfs/var/run/secrets/broker
                 $patch: delete
+      outputs:
+        parameters:
+          - name: pr-url
+            valueFrom:
+              path: /workspace/.pr-url
       volumes:
         - name: recipes
           configMap:
@@ -208,7 +234,7 @@ spec:
           - name: GOOSE_PROVIDER
             value: vercel_ai_gateway
           - name: GOOSE_MODEL
-            value: "{{workflow.parameters.model}}"
+            value: "{{workflow.parameters.coder_model}}"
           - name: GOOSE_MODE
             value: auto
           - name: GOOSE_TELEMETRY_ENABLED
@@ -222,6 +248,224 @@ spec:
           - name: recipes
             mountPath: /recipes/coder.yaml
             subPath: coder.yaml
+            readOnly: true
+          - name: workspace
+            mountPath: /workspace
+          - name: agent-secrets
+            mountPath: /mnt/agent-secrets
+            readOnly: true
+          - name: platform-services-token
+            mountPath: /var/run/secrets/platform-services
+            readOnly: true
+          - name: broker-token
+            mountPath: /var/run/secrets/broker
+            readOnly: true
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: RuntimeDefault
+    - name: reviewer
+      inputs:
+        parameters:
+          - name: pr-url
+      serviceAccountName: reviewer
+      automountServiceAccountToken: false
+      executor:
+        serviceAccountName: argo-executor
+      activeDeadlineSeconds: 300
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/repo: "{{workflow.parameters.repository}}"
+      # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
+      podSpecPatch: |
+        containers:
+          - name: wait
+            volumeMounts:
+              - mountPath: /mainctrfs/mnt/agent-secrets
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/platform-services
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/broker
+                $patch: delete
+      outputs:
+        parameters:
+          - name: verdict
+            valueFrom:
+              path: /workspace/.review-verdict
+      volumes:
+        - name: recipes
+          configMap:
+            name: initial-release-recipes
+        - name: workspace
+          emptyDir: {}
+        - name: agent-secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: reviewer-secrets
+        - name: broker-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: token-broker
+                  expirationSeconds: 600
+                  path: token
+        - name: platform-services-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: platform-services
+                  expirationSeconds: 600
+                  path: token
+      container:
+        image: "{{workflow.parameters.acr}}/agent-base:latest"
+        workingDir: /workspace
+        # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
+        command: [/usr/local/bin/agent-entrypoint]
+        # Compare the complete file so only the two exact output values pass.
+        args:
+          - sh
+          - -c
+          - |
+            goose run --recipe /recipes/reviewer.yaml &&
+              (printf %s approve | cmp -s /workspace/.review-verdict - ||
+               printf %s changes_requested | cmp -s /workspace/.review-verdict -)
+        env:
+          - name: GH_TOKEN_BROKER_URL
+            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
+          - name: TASK_REPOSITORY
+            value: "{{workflow.parameters.repository}}"
+          - name: TASK_ISSUE
+            value: "{{workflow.parameters.issue}}"
+          - name: TASK_PR_URL
+            value: "{{inputs.parameters.pr-url}}"
+          - name: GOOSE_PROVIDER
+            value: vercel_ai_gateway
+          - name: GOOSE_MODEL
+            value: "{{workflow.parameters.reviewer_model}}"
+          - name: GOOSE_MODE
+            value: auto
+          - name: GOOSE_TELEMETRY_ENABLED
+            value: "false"
+        volumeMounts:
+          # subPath avoids ConfigMap symlinks, which Goose refuses to open.
+          - name: recipes
+            mountPath: /recipes/reviewer.yaml
+            subPath: reviewer.yaml
+            readOnly: true
+          - name: workspace
+            mountPath: /workspace
+          - name: agent-secrets
+            mountPath: /mnt/agent-secrets
+            readOnly: true
+          - name: platform-services-token
+            mountPath: /var/run/secrets/platform-services
+            readOnly: true
+          - name: broker-token
+            mountPath: /var/run/secrets/broker
+            readOnly: true
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: RuntimeDefault
+    - name: coder-fix
+      inputs:
+        parameters:
+          - name: pr-url
+      serviceAccountName: coder
+      automountServiceAccountToken: false
+      executor:
+        serviceAccountName: argo-executor
+      activeDeadlineSeconds: 540
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/repo: "{{workflow.parameters.repository}}"
+      # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
+      podSpecPatch: |
+        containers:
+          - name: wait
+            volumeMounts:
+              - mountPath: /mainctrfs/mnt/agent-secrets
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/platform-services
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/broker
+                $patch: delete
+      volumes:
+        - name: recipes
+          configMap:
+            name: initial-release-recipes
+        - name: workspace
+          emptyDir: {}
+        - name: agent-secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: coder-secrets
+        - name: broker-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: token-broker
+                  expirationSeconds: 600
+                  path: token
+        - name: platform-services-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: platform-services
+                  expirationSeconds: 600
+                  path: token
+      container:
+        image: "{{workflow.parameters.acr}}/agent-base:latest"
+        workingDir: /workspace
+        # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
+        command: [/usr/local/bin/agent-entrypoint]
+        args: [sh, -c, "goose run --recipe /recipes/coder-fix.yaml && test -s /workspace/.fix-pushed"]
+        env:
+          - name: GH_TOKEN_BROKER_URL
+            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
+          - name: TASK_REPOSITORY
+            value: "{{workflow.parameters.repository}}"
+          - name: TASK_ISSUE
+            value: "{{workflow.parameters.issue}}"
+          - name: TASK_PR_URL
+            value: "{{inputs.parameters.pr-url}}"
+          - name: GOOSE_PROVIDER
+            value: vercel_ai_gateway
+          - name: GOOSE_MODEL
+            value: "{{workflow.parameters.coder_model}}"
+          - name: GOOSE_MODE
+            value: auto
+          - name: GOOSE_TELEMETRY_ENABLED
+            value: "false"
+          - name: GIT_USER_NAME
+            value: julieio-goose
+          - name: GIT_USER_EMAIL
+            value: me+goose@julie.io
+        volumeMounts:
+          # subPath avoids ConfigMap symlinks, which Goose refuses to open.
+          - name: recipes
+            mountPath: /recipes/coder-fix.yaml
+            subPath: coder-fix.yaml
             readOnly: true
           - name: workspace
             mountPath: /workspace
