@@ -31,9 +31,7 @@ prompt: |
      test "$size" -le 1000000
      hash=$(sha256sum /workspace/plan.md | cut -d ' ' -f 1)
      registered=$(curl --fail --silent -X POST "$base/api/artifacts" \
-       -H "Authorization: Bearer $(cat /mnt/hmac/token)" \
-       -H "X-Run-Id: $(cat /mnt/hmac/run-id)" \
-       -H "X-Step-Id: $(cat /mnt/hmac/step-id)" \
+       -H "Authorization: Bearer $(cat /var/run/secrets/platform-services/token)" \
        -H 'Content-Type: application/json' \
        -d '{"name":"plan","contentType":"text/markdown"}')
      id=$(printf '%s' "$registered" | jq -er '.id')
@@ -44,9 +42,7 @@ prompt: |
      report=$(jq -n --argjson size "$size" --arg hash "$hash" \
        '{state:"uploaded",sizeBytes:$size,sha256:$hash}')
      completed=$(curl --fail --silent -X PUT "$base/api/artifacts/$id" \
-       -H "Authorization: Bearer $(cat /mnt/hmac/token)" \
-       -H "X-Run-Id: $(cat /mnt/hmac/run-id)" \
-       -H "X-Step-Id: $(cat /mnt/hmac/step-id)" \
+       -H "Authorization: Bearer $(cat /var/run/secrets/platform-services/token)" \
        -H 'Content-Type: application/json' -d "$report")
      printf '%s' "$completed" | jq -e '.state == "uploaded"' > /dev/null
      printf 'Plan uploaded and reported\n'
@@ -56,8 +52,8 @@ prompt: |
      claim upload success without the final uploaded-state confirmation. Create
      /workspace/.plan-uploaded only at the end of that successful upload block.
 
-  Never echo, print, or store HMAC credential values. Read only /mnt/hmac/token,
-  /mnt/hmac/run-id and /mnt/hmac/step-id, only inline in the transfer commands
+  Never echo, print, or store platform-services credentials. Read
+  /var/run/secrets/platform-services/token only inline in the transfer commands
   above. Do not inspect other /mnt files, /proc, environment dumps, credentials,
   or signing state. Never use shell tracing, curl verbose/trace output, or print
   API response bodies or SAS URLs. Never include secrets in the plan or logs.

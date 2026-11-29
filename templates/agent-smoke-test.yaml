@@ -25,6 +25,13 @@ spec:
       metadata:
         labels:
           azure.workload.identity/use: "true"
+      # Argo mirrors main mounts into wait. Keep the token in main.
+      podSpecPatch: |
+        containers:
+          - name: wait
+            volumeMounts:
+              - mountPath: /mainctrfs/var/run/secrets/platform-services
+                $patch: delete
       volumes:
         - name: agent-secrets
           csi:
@@ -32,6 +39,13 @@ spec:
             readOnly: true
             volumeAttributes:
               secretProviderClass: planner-secrets
+        - name: platform-services-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: platform-services
+                  expirationSeconds: 600
+                  path: token
       container:
         image: "{{workflow.parameters.acr}}/agent-base:latest"
         # Argo's command replaces the image ENTRYPOINT, so call the entrypoint
@@ -50,6 +64,9 @@ spec:
         volumeMounts:
           - name: agent-secrets
             mountPath: /mnt/agent-secrets
+            readOnly: true
+          - name: platform-services-token
+            mountPath: /var/run/secrets/platform-services
             readOnly: true
         securityContext:
           allowPrivilegeEscalation: false
