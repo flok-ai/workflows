@@ -50,12 +50,14 @@ Coordinate deployment and template application with the [ADR-017 cutover](https:
 ```mermaid
 flowchart LR
   foreman --> planner --> coder --> reviewer
-  reviewer -->|approve| human["Human review"]
+  reviewer -->|approve| outcome["Workflow outcome"]
   reviewer -->|changes_requested| fix["coder-fix"]
-  fix --> human
+  fix --> outcome
+  foreman & planner & coder & reviewer & fix -. failure .-> outcome
+  outcome --> reporter["run-reporter onExit"]
 ```
 
-Run from this repository root. Both targets accept `template=<name>` and default to `initial-release`. `make update-workflow` renders, lints, and applies the configured Kustomize bundle for that template. The `initial-release` bundle includes the `foreman` dependency, all four recipes and both TypeScript scripts. `make submit-workflow` starts a run from the named WorkflowTemplate in the `agents` namespace. Set `ACR` in your environment to your registry host with `export ACR='your-registry.azurecr.io'`, replacing the example host with yours.
+Run from this repository root. Both targets accept `template=<name>` and default to `initial-release`. `make update-workflow` renders, lints, and applies the configured Kustomize bundle for that template. The `initial-release` bundle includes the `foreman` and `run-reporter` templates, all four recipes and their TypeScript scripts. `make submit-workflow` starts a run from the named WorkflowTemplate in the `agents` namespace. Set `ACR` in your environment to your registry host with `export ACR='your-registry.azurecr.io'`, replacing the example host with yours.
 
 ```sh
 make update-workflow
@@ -94,6 +96,12 @@ Each agent can read its own platform-services token, broker-issued `GH_TOKEN`, A
 
 Deadlines are 180 seconds for foreman, 300 each for planner and reviewer, 540 each for coder and coder-fix, and 1020 for the workflow including startup. The workflow ends after the reviewer approves or after one fix round. The human developer reviews the PR. Workflows are retained for one hour after completion for inspection, then garbage collected. Stable ConfigMap names require reapplying between runs, never during one.
 
+#### Run outcome
+
+[`templates/run-reporter.yaml`](templates/run-reporter.yaml) runs as the `onExit` handler after the initial-release entrypoint finishes, including when an agent fails or the workflow reaches its deadline. It has its own 60-second pod deadline and uses the `run-reporter` ServiceAccount with a projected platform-services token. The trusted Node 24 container requires only that token and the script ConfigMap.
+
+[`scripts/run-reporter.ts`](scripts/run-reporter.ts) posts Argo’s status, duration in seconds, the coder’s global PR URL and up to 50 failures to `/api/runs/report`. It limits each failure message to 2,000 characters. A missing coder output becomes a null PR URL. The reporter treats HTTP 409 as already recorded and surfaces other failures in Argo. Its logs contain only short status lines.
+
 Human acceptance on a real test issue (not performed by these offline checks):
 
 1. Confirm the planner reports a successful upload, the coder reports a verified download, and Goose reports a PR URL; inspect that PR and its changes. Confirm every implementation commit shows **Verified** by `julieio-goose`, and the PR links the original issue. Do not merge automatically.
@@ -111,7 +119,9 @@ Human acceptance on a real test issue (not performed by these offline checks):
 
 5. With [platform-services#56](https://github.com/flok-ai/platform-services/issues/56) deployed, verify that every executed agent step has a transcript and a report with its model, tokens and cost. Confirm the PR branch follows `agent/<issue>-<short-name>`. Temporarily lower the coder step’s time limit and confirm that it still uploads the transcript and reports `143` (`time-limit`). Repeat with an existing task branch and confirm that Goose is skipped and the planner reports `78` (`precondition`). Check the logs for credential and SAS URL leakage.
 
-The projected-token flow, generated-pod mounts, review paths and step reporting are pending human verification on the cluster.
+6. After deploying the [run report endpoint](https://github.com/flok-ai/platform-services/issues/57) and [ServiceAccount](https://github.com/flok-ai/infrastructure/issues/60), confirm that a successful run records `Succeeded`, duration, the PR URL and an empty failure list. Reuse an issue with an existing task branch to exercise the planner precondition and confirm `Failed`, a null PR URL, the planner failure and cause `precondition`. Also confirm null PR URLs when the planner fails for another reason or the coder fails before writing its output. Check that the reporter logs contain no tokens or response bodies.
+
+The projected-token flow, generated-pod mounts, review paths, step reporting and run reporting are pending human verification on the cluster.
 
 ## Offline checks
 
@@ -152,7 +162,7 @@ ESLint checks code style; Argo lint and rendering check manifest structure only.
 | 2026-11-29 | The workflow type is a literal foreman argument in each template, not Argo's `workflows.argoproj.io/workflow-template` label. Argo keeps Workflow labels as flat keys, so the expression `{{=workflow.labels['…']}}` stayed unresolved and platform-services rejected the registration with `400` (run `initial-release-mhqbj`). A literal step argument isn't a Workflow parameter, so submitters can't change it. Foreman now rejects a type that doesn't match platform-services' pattern. |
 | 2026-11-29 | #20: The shared GitHub App posts a comment review and returns its verdict in a file. One coder-fix pod runs for `changes_requested` with its own credential and step record. Planner, coder and reviewer have separate model parameters, and the fix pod uses the coder model. The existing time limits stay in place, with reviewer and coder-fix inheriting the planner and coder limits respectively. |
 | 2026-11-30 | #21: Report from the agent pod after the result check and on `TERM`, so platform-services receives the outcome and usage while the shell preserves the exit code. Use the pod annotation for cost and retain Foreman’s model summary. |
-
+| 2026-11-30 | #22: Use a trusted Argo exit handler for the run outcome, so reporting can run after an agent failure or deadline. The coder publishes its PR URL as a global output, and the reporter uses null when planning or coding stops before producing it. |
 
 ## License
 
