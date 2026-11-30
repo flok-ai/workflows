@@ -11,6 +11,7 @@ test('Foreman sends the strict platform-services run registration body', async (
     PLANNER_MODEL: 'example/planner',
     CODER_MODEL: 'example/coder',
     REVIEWER_MODEL: 'example/reviewer',
+    CODER_FIX_MODEL: 'example/coder-fix',
   });
   t.mock.method(fs, 'readFile', async () => 'test-token');
   const write = Promise.withResolvers();
@@ -41,6 +42,7 @@ test('Foreman sends the strict platform-services run registration body', async (
       planner: 'example/planner',
       coder: 'example/coder',
       reviewer: 'example/reviewer',
+      'coder-fix': 'example/coder-fix',
     },
   });
 });

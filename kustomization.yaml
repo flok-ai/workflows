@@ -8,6 +8,9 @@ configMapGenerator:
   - name: foreman-scripts
     files:
       - scripts/foreman.ts
+  - name: agent-scripts
+    files:
+      - scripts/report-step.ts
   - name: initial-release-recipes
     files:
       - recipes/planner.yaml

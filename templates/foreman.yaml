@@ -23,6 +23,8 @@ spec:
         value: openai/gpt-5.2-codex
       - name: reviewer_model
         value: openai/gpt-5.2-codex
+      - name: coder_fix_model
+        value: openai/gpt-5.2-codex
   templates:
     # Reuse via templateRef: {name: foreman, template: foreman}.
     - name: foreman
@@ -40,6 +42,7 @@ spec:
           - name: planner_model
           - name: coder_model
           - name: reviewer_model
+          - name: coder_fix_model
       # Argo mirrors main mounts into wait; remove the credential copies after
       # pod construction. The executor keeps its own argo-executor API token.
       podSpecPatch: |
@@ -80,6 +83,8 @@ spec:
             value: "{{inputs.parameters.coder_model}}"
           - name: REVIEWER_MODEL
             value: "{{inputs.parameters.reviewer_model}}"
+          - name: CODER_FIX_MODEL
+            value: "{{inputs.parameters.coder_fix_model}}"
         volumeMounts:
           - name: foreman-scripts
             mountPath: /scripts

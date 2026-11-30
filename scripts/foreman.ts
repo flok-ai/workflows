@@ -13,12 +13,13 @@ async function main() {
     PLANNER_MODEL,
     CODER_MODEL,
     REVIEWER_MODEL,
+    CODER_FIX_MODEL,
   } = process.env;
   if (!WORKFLOW_TYPE || !TASK_REPOSITORY) {
     fail('WORKFLOW_TYPE and TASK_REPOSITORY are required');
   }
-  if (!PLANNER_MODEL || !CODER_MODEL || !REVIEWER_MODEL) {
-    fail('PLANNER_MODEL, CODER_MODEL and REVIEWER_MODEL are required');
+  if (!PLANNER_MODEL || !CODER_MODEL || !REVIEWER_MODEL || !CODER_FIX_MODEL) {
+    fail('PLANNER_MODEL, CODER_MODEL, REVIEWER_MODEL and CODER_FIX_MODEL are required');
   }
   // Same pattern as platform-services; catches an unsubstituted Argo tag before the request.
   if (!/^[a-z0-9][a-z0-9.-]*$/.test(WORKFLOW_TYPE)) {
@@ -44,10 +45,12 @@ async function main() {
       workflowType: WORKFLOW_TYPE,
       repository: TASK_REPOSITORY,
       issueNumber,
+      // Optional run summary. Cost uses the pod annotation flok-ai.com/model.
       stepModels: {
         planner: PLANNER_MODEL,
         coder: CODER_MODEL,
         reviewer: REVIEWER_MODEL,
+        'coder-fix': CODER_FIX_MODEL,
       },
     }),
     redirect: 'error',

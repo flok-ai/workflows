@@ -36,15 +36,26 @@ prompt: |
      gh repo clone "$TASK_REPOSITORY" /workspace/repository
      cd /workspace/repository
      git checkout main
-     git switch -c "agent/${TASK_ISSUE}-implementation"
 
      Read /workspace/plan.md, the original issue and comments using gh, and all
-     applicable repository instructions. Implement within the issue scope and
-     run the repository's required checks. Record validation and limitations
+     applicable repository instructions. Choose a short name describing the change
+     with 2–4 lowercase words joined by hyphens (for example, jsdoc-spec-helpers).
+     Create and switch to agent/<issue>-<short-name> from main. Implement within
+     the issue scope and run the repository's required checks. Record validation and limitations
      in the PR. Never invent a successful check.
 
-  3. Commit the coherent changes with git commit -S, push the task branch, and
-     run gh pr create targeting main with a description linking the issue using
+  3. Commit the coherent changes with git commit -S. Run this block in one shell
+     from the checkout to validate the current branch before pushing it:
+
+     set -euo pipefail
+     branch=$(git branch --show-current)
+     if ! printf '%s\n' "$branch" | grep -Eq "^agent/$TASK_ISSUE-[a-z0-9]+(-[a-z0-9]+){1,3}$"; then
+       printf 'Invalid task branch name\n' >&2
+       exit 1
+     fi
+     git push -u origin "$branch"
+
+     Run gh pr create targeting main with a description linking the issue using
      Closes #<TASK_ISSUE>. Write the PR body to a file outside the checkout and
      pass --body-file. After confirming the PR, run this from the checkout:
 
