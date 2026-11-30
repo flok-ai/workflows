@@ -26,6 +26,7 @@ function mockReport(t, { failedExport = false, request }) {
   });
   const fetch = t.mock.method(globalThis, 'fetch', request);
   const log = t.mock.method(console, 'log', () => {});
+  const timeout = t.mock.method(AbortSignal, 'timeout');
   syncBuiltinESMExports();
   t.after(() => {
     t.mock.restoreAll();
@@ -35,72 +36,77 @@ function mockReport(t, { failedExport = false, request }) {
     goose,
     fetch,
     log,
+    timeout,
   };
 }
 
-test('exports the named session, uploads the transcript and reports usage', async (t) => {
-  const responses = [
-    Response.json({
-      id: 'artifact',
-      upload: { url: sasUrl },
-    }, { status: 201 }),
-    new Response(null, { status: 201 }),
-    Response.json({ state: 'uploaded' }),
-    Response.json({ stepId: 'step-id' }),
-  ];
-  const { goose, fetch } = mockReport(t, { request: async () => responses.shift() });
-  await reportStep(startedAt, 143);
+for (const [exitCode, timeoutMs] of [[0, 60_000], [143, 4000]]) {
+  test('exports the transcript and reports usage for exit code ' + exitCode, async (t) => {
+    const responses = [
+      Response.json({
+        id: 'artifact',
+        upload: { url: sasUrl },
+      }, { status: 201 }),
+      new Response(null, { status: 201 }),
+      Response.json({ state: 'uploaded' }),
+      Response.json({ stepId: 'step-id' }),
+    ];
+    const { goose, fetch, timeout } = mockReport(t, { request: async () => responses.shift() });
+    await reportStep(startedAt, exitCode);
+    assert.equal(goose.mock.calls[0].arguments[2].timeout, timeoutMs);
+    assert.deepEqual(timeout.mock.calls.map(({ arguments: args }) => args[0]), Array(4).fill(timeoutMs));
 
-  assert.deepEqual(goose.mock.calls[0].arguments.slice(0, 2), [
-    'goose',
-    [
-      'session',
-      'export',
-      '--name',
-      'step',
-      '--format',
-      'json',
-      '-o',
-      '/workspace/transcript.json',
-    ],
-  ]);
-  const calls = fetch.mock.calls.map(({ arguments: [url, options] }) => [
-    url,
-    options.method,
-    options.headers.Authorization,
-  ]);
-  assert.deepEqual(calls, [
-    [api + '/artifacts', 'POST', 'Bearer token-1'],
-    [sasUrl, 'PUT', undefined],
-    [api + '/artifacts/artifact', 'PUT', 'Bearer token-2'],
-    [api + '/steps/report', 'POST', 'Bearer token-3'],
-  ]);
-  const [register, upload, confirm, report] = fetch.mock.calls.map(({ arguments: [, options] }) => options);
-  assert.deepEqual(JSON.parse(register.body), {
-    name: 'transcript',
-    contentType: 'application/json',
-  });
-  assert.equal(upload.headers['x-ms-blob-type'], 'BlockBlob');
-  assert.equal(upload.body, transcript);
-  assert.deepEqual(JSON.parse(confirm.body), {
-    state: 'uploaded',
-    sizeBytes: transcript.length,
-    sha256: 'a6c7b6a601ce13c041d83046f0e9ba9526d6c17e0825843f49916f88ce79987c',
-  });
+    assert.deepEqual(goose.mock.calls[0].arguments.slice(0, 2), [
+      'goose',
+      [
+        'session',
+        'export',
+        '--name',
+        'step',
+        '--format',
+        'json',
+        '-o',
+        '/workspace/transcript.json',
+      ],
+    ]);
+    const calls = fetch.mock.calls.map(({ arguments: [url, options] }) => [
+      url,
+      options.method,
+      options.headers.Authorization,
+    ]);
+    assert.deepEqual(calls, [
+      [api + '/artifacts', 'POST', 'Bearer token-1'],
+      [sasUrl, 'PUT', undefined],
+      [api + '/artifacts/artifact', 'PUT', 'Bearer token-2'],
+      [api + '/steps/report', 'POST', 'Bearer token-3'],
+    ]);
+    const [register, upload, confirm, report] = fetch.mock.calls.map(({ arguments: [, options] }) => options);
+    assert.deepEqual(JSON.parse(register.body), {
+      name: 'transcript',
+      contentType: 'application/json',
+    });
+    assert.equal(upload.headers['x-ms-blob-type'], 'BlockBlob');
+    assert.equal(upload.body, transcript);
+    assert.deepEqual(JSON.parse(confirm.body), {
+      state: 'uploaded',
+      sizeBytes: transcript.length,
+      sha256: 'a6c7b6a601ce13c041d83046f0e9ba9526d6c17e0825843f49916f88ce79987c',
+    });
 
-  const { finishedAt, ...body } = JSON.parse(report.body);
-  assert.ok(Date.parse(finishedAt) >= Date.parse(startedAt));
-  assert.deepEqual(body, {
-    startedAt,
-    exitCode: 143,
-    usage: {
-      inputTokens: 4,
-      outputTokens: 2,
-      cacheReadInputTokens: null,
-      cacheWriteInputTokens: 0,
-    },
+    const { finishedAt, ...body } = JSON.parse(report.body);
+    assert.ok(Date.parse(finishedAt) >= Date.parse(startedAt));
+    assert.deepEqual(body, {
+      startedAt,
+      exitCode,
+      usage: {
+        inputTokens: 4,
+        outputTokens: 2,
+        cacheReadInputTokens: null,
+        cacheWriteInputTokens: 0,
+      },
+    });
   });
-});
+}
 
 test('failed export skips upload and sends null usage, accepting a 409', async (t) => {
   const { fetch, log } = mockReport(t, {

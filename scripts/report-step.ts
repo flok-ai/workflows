@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const transcriptPath = '/workspace/transcript.json';
 const contentType = 'application/json';
 
-async function platformRequest(path: string, method: string, body: object) {
+async function platformRequest(path: string, method: string, body: object, timeout: number) {
   const token = (await readFile('/var/run/secrets/platform-services/token', 'utf8')).trim();
   return fetch('http://platform-services.platform.svc.cluster.local/api' + path, {
     method,
@@ -15,15 +15,15 @@ async function platformRequest(path: string, method: string, body: object) {
     },
     body: JSON.stringify(body),
     redirect: 'error',
-    signal: AbortSignal.timeout(4000),
+    signal: AbortSignal.timeout(timeout),
   });
 }
 
-async function uploadTranscript(transcript: Buffer) {
+async function uploadTranscript(transcript: Buffer, timeout: number) {
   const registered = await platformRequest('/artifacts', 'POST', {
     name: 'transcript',
     contentType,
-  });
+  }, timeout);
   if (!registered.ok) {
     throw new Error('Artifact registration failed');
   }
@@ -36,7 +36,7 @@ async function uploadTranscript(transcript: Buffer) {
     },
     body: transcript,
     redirect: 'error',
-    signal: AbortSignal.timeout(4000),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!uploaded.ok) {
     throw new Error('Blob upload failed');
@@ -45,7 +45,7 @@ async function uploadTranscript(transcript: Buffer) {
     state: 'uploaded',
     sizeBytes: transcript.byteLength,
     sha256: createHash('sha256').update(transcript).digest('hex'),
-  });
+  }, timeout);
   if (!confirmed.ok) {
     throw new Error('Artifact confirmation failed');
   }
@@ -53,10 +53,11 @@ async function uploadTranscript(transcript: Buffer) {
 
 export async function reportStep(startedAt: string, exitCode: number) {
   const finishedAt = new Date().toISOString();
+  // Five operations at 4s each fit Argo's default 30s termination grace period.
+  const timeout = exitCode === 143 ? 4000 : 60_000;
   let transcript: Buffer | undefined;
   let usage = null;
   try {
-    // Leave time in Argo's default 30s termination grace period for the requests.
     execFileSync('goose', [
       'session',
       'export',
@@ -68,7 +69,7 @@ export async function reportStep(startedAt: string, exitCode: number) {
       transcriptPath,
     ], {
       stdio: 'ignore',
-      timeout: 4000,
+      timeout,
       killSignal: 'SIGKILL',
     });
     const exported = await readFile(transcriptPath);
@@ -86,7 +87,7 @@ export async function reportStep(startedAt: string, exitCode: number) {
 
   if (transcript) {
     try {
-      await uploadTranscript(transcript);
+      await uploadTranscript(transcript, timeout);
       console.log('Transcript uploaded');
     } catch {
       console.log('Transcript upload failed');
@@ -99,7 +100,7 @@ export async function reportStep(startedAt: string, exitCode: number) {
       finishedAt,
       exitCode,
       usage,
-    });
+    }, timeout);
     if (response.status === 200 || response.status === 409) {
       console.log('Step report recorded');
     } else {
