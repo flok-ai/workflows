@@ -3,11 +3,15 @@ kind: Kustomization
 namespace: agents
 resources:
   - templates/foreman.yaml
+  - templates/run-reporter.yaml
   - templates/initial-release.yaml
 configMapGenerator:
   - name: foreman-scripts
     files:
       - scripts/foreman.ts
+  - name: run-reporter-scripts
+    files:
+      - scripts/run-reporter.ts
   - name: agent-scripts
     files:
       - scripts/report-step.ts

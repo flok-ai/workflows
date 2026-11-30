@@ -5,6 +5,7 @@ metadata:
   namespace: agents
 spec:
   entrypoint: initial-release
+  onExit: report-run
   serviceAccountName: planner
   automountServiceAccountToken: false
   executor:
@@ -68,6 +69,22 @@ spec:
               parameters:
                 - name: pr-url
                   value: "{{steps.coder.outputs.parameters.pr-url}}"
+    - name: report-run
+      steps:
+        - - name: run-reporter
+            templateRef:
+              name: run-reporter
+              template: run-reporter
+            arguments:
+              parameters:
+                - name: status
+                  value: "{{workflow.status}}"
+                - name: duration
+                  value: "{{workflow.duration}}"
+                - name: failures
+                  value: "{{workflow.failures}}"
+                - name: pr-url
+                  value: "{{workflow.outputs.parameters.pr-url}}"
     - name: planner
       serviceAccountName: planner
       automountServiceAccountToken: false
@@ -223,8 +240,10 @@ spec:
       outputs:
         parameters:
           - name: pr-url
+            globalName: pr-url
             valueFrom:
               path: /workspace/.pr-url
+              default: ""
       volumes:
         - name: agent-scripts
           configMap:

@@ -1,0 +1,114 @@
+import { readFile } from 'node:fs/promises';
+
+function parseFailures(value = '') {
+  if (!value.trim()) {
+    return [];
+  }
+
+  let failures = JSON.parse(value);
+  // Argo 4.1.6 quotes the serialized list for parameter substitution.
+  if (typeof failures === 'string') {
+    failures = JSON.parse(failures);
+  }
+  // Argo serializes a nil failure slice as JSON null.
+  if (failures === null) {
+    return [];
+  }
+  if (!Array.isArray(failures)) {
+    throw new Error('Invalid workflow failures');
+  }
+
+  return failures.slice(0, 50).map((failure) => {
+    const {
+      displayName,
+      templateName,
+      phase,
+      message,
+      podName,
+      finishedAt,
+    } = failure;
+    if (
+      typeof displayName !== 'string' || typeof templateName !== 'string' ||
+      typeof phase !== 'string' || typeof message !== 'string' ||
+      typeof podName !== 'string' ||
+      (finishedAt !== null && (typeof finishedAt !== 'string' || !Number.isFinite(Date.parse(finishedAt))))
+    ) {
+      throw new Error('Invalid workflow failure');
+    }
+    return {
+      displayName,
+      templateName,
+      phase,
+      message: message.slice(0, 2000),
+      podName,
+      finishedAt,
+    };
+  });
+}
+
+export async function reportRun(env: NodeJS.ProcessEnv) {
+  const {
+    WORKFLOW_STATUS: status,
+    WORKFLOW_DURATION: duration,
+    WORKFLOW_FAILURES: failures,
+    PR_URL,
+  } = env;
+
+  let body;
+  try {
+    if (status !== 'Succeeded' && status !== 'Failed' && status !== 'Error') {
+      throw new Error('Invalid workflow status');
+    }
+    const durationSeconds = Number(duration);
+    if (!duration?.trim() || !Number.isFinite(durationSeconds) || durationSeconds < 0 || durationSeconds > 999999999.9) {
+      throw new Error('Invalid workflow duration');
+    }
+    const url = PR_URL?.trim();
+    const prUrl = !url || /^\{\{[\s\S]*\}\}$/.test(url) ? null : url;
+    if (prUrl !== null && !/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9][0-9]*$/.test(prUrl)) {
+      throw new Error('Invalid PR URL');
+    }
+    body = {
+      status,
+      durationSeconds,
+      prUrl,
+      failures: parseFailures(failures),
+    };
+  } catch {
+    console.error('Invalid workflow report inputs');
+    return 1;
+  }
+
+  try {
+    const token = (await readFile('/var/run/secrets/platform-services/token', 'utf8')).trim();
+    if (!token) {
+      throw new Error('Empty platform-services token');
+    }
+    const response = await fetch('http://platform-services.platform.svc.cluster.local/api/runs/report', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (response.status === 200) {
+      console.log('Run report recorded');
+      return 0;
+    }
+    if (response.status === 409) {
+      console.log('Run already reported');
+      return 0;
+    }
+    console.error('Run report returned HTTP ' + response.status);
+  } catch {
+    console.error('Run report failed');
+  }
+  return 1;
+}
+
+if (import.meta.main) {
+  process.exitCode = await reportRun(process.env);
+}
