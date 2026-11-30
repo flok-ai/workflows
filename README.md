@@ -31,9 +31,9 @@ The run succeeds when the step log shows the model's report of the smoke test ou
 
 ### `foreman`
 
-[`templates/foreman.yaml`](templates/foreman.yaml) registers the run with one `POST /api/runs`. It sends the workflow type, hard-coded in each template's foreman step (`workflow-type: initial-release`), the repository, the issue number and a model for each step. Initial release registers the planner, coder and reviewer models. The fix pod uses the coder model. The script logs the returned run ID and exposes it as the `run-id` output parameter.
+[`templates/foreman.yaml`](templates/foreman.yaml) registers the run with one `POST /api/runs`. It sends the workflow type, hard-coded in each template's foreman step (`workflow-type: initial-release`), the repository, the issue number and a model for each step. Initial release registers all four agent models as a run summary. Platform-services uses each pod’s model annotation for cost calculations. The script logs the returned run ID and exposes it as the `run-id` output parameter.
 
-Callers pass `workflow-type`, `repository`, `issue`, `planner_model`, `coder_model` and `reviewer_model` to `templateRef: {name: foreman, template: foreman}`. The template-level identity, mount and deadline travel with the reference. Node 24 runs [`scripts/foreman.ts`](scripts/foreman.ts) from a ConfigMap with native type stripping and no runtime npm dependencies.
+Callers pass `workflow-type`, `repository`, `issue`, `planner_model`, `coder_model`, `reviewer_model` and `coder_fix_model` to `templateRef: {name: foreman, template: foreman}`. The template-level identity, mount and deadline travel with the reference. Node 24 runs [`scripts/foreman.ts`](scripts/foreman.ts) from a ConfigMap with native type stripping and no runtime npm dependencies.
 
 #### Platform-services credentials
 
@@ -55,7 +55,7 @@ flowchart LR
   fix --> human
 ```
 
-Run from this repository root. Both targets accept `template=<name>` and default to `initial-release`. `make update-workflow` renders, lints, and applies the configured Kustomize bundle for that template. The `initial-release` bundle includes the `foreman` dependency, all four recipes and the foreman script. `make submit-workflow` starts a run from the named WorkflowTemplate in the `agents` namespace. Set `ACR` in your environment to your registry host with `export ACR='your-registry.azurecr.io'`, replacing the example host with yours.
+Run from this repository root. Both targets accept `template=<name>` and default to `initial-release`. `make update-workflow` renders, lints, and applies the configured Kustomize bundle for that template. The `initial-release` bundle includes the `foreman` dependency, all four recipes and both TypeScript scripts. `make submit-workflow` starts a run from the named WorkflowTemplate in the `agents` namespace. Set `ACR` in your environment to your registry host with `export ACR='your-registry.azurecr.io'`, replacing the example host with yours.
 
 ```sh
 make update-workflow
@@ -68,18 +68,25 @@ make submit-workflow REPOSITORY=julie-ng/aks-architect-ai ISSUE='<real-issue-num
 | `issue` | required | Positive issue number in that repository |
 | `acr` | required | Registry host, as in the smoke template; runs `agent-base:latest` |
 | `planner_model` | `openai/gpt-5.2-codex` | Planner model. Set with `PLANNER_MODEL` in Make. |
-| `coder_model` | `openai/gpt-5.2-codex` | Coder and coder-fix model. Set with `CODER_MODEL` in Make. |
+| `coder_model` | `openai/gpt-5.2-codex` | Coder model. Set with `CODER_MODEL` in Make. |
 | `reviewer_model` | `openai/gpt-5.2-codex` | Reviewer model. Set with `REVIEWER_MODEL` in Make. |
+| `coder_fix_model` | `openai/gpt-5.2-codex` | Coder-fix model. Set with `CODER_FIX_MODEL` in Make. |
 
 All agent containers run Goose through the image entrypoint and `sh -c`, starting in `/workspace`, so Goose and tool output reach the step logs. After Goose exits successfully, the shell requires the step’s result file and checks the reviewer’s verdict against the two allowed values. The recipes contain the commands for cloning and artifact transfer.
 
 [`recipes/planner.yaml`](recipes/planner.yaml) clones the repository, reads the issue and applicable instructions, and writes `/workspace/plan.md` outside the checkout without changes or commits. It registers `plan`, uploads it to the returned SAS URL using `curl`, and reports its size and SHA-256. It must confirm the API response has state `uploaded` before creating `/workspace/.plan-uploaded` as the final command of its upload block.
 
-[`recipes/coder.yaml`](recipes/coder.yaml) downloads and verifies the plan before cloning. It selects exactly one uploaded plan from the artifact list, gets its download SAS, and checks downloaded size/SHA-256 against that metadata. It then clones the repository, creates `agent/<issue>-implementation` from `main`, implements, runs repository checks, signs commits, pushes, and creates a PR linking the issue. It confirms the PR with `gh pr view` and writes its URL to `/workspace/.pr-url` for the reviewer and fix steps; the human reviews the changes, checks and GitHub **Verified** status. These markers guard against failed or aborted runs, including Goose exiting zero after an AI gateway 401 (observed in `initial-release-wdwq9`). The model writes them, so they do not prove the model has not faked completion; the coder’s plan integrity check and human PR review cover that. A failed run can leave a remote branch or PR; inspect it before submitting again.
+[`recipes/coder.yaml`](recipes/coder.yaml) downloads and verifies the plan before cloning. It selects exactly one uploaded plan from the artifact list, gets its download SAS, and checks downloaded size/SHA-256 against that metadata. It then clones the repository, creates `agent/<issue>-<short-name>` from `main`, implements, runs repository checks, signs commits, pushes, and creates a PR linking the issue. It confirms the PR with `gh pr view` and writes its URL to `/workspace/.pr-url` for the reviewer and fix steps; the human reviews the changes, checks and GitHub **Verified** status. These markers guard against failed or aborted runs, including Goose exiting zero after an AI gateway 401 (observed in `initial-release-wdwq9`). The model writes them, so they do not prove the model has not faked completion; the coder’s plan integrity check and human PR review cover that. A failed run can leave a remote branch or PR; inspect it before submitting again.
 
 [`recipes/reviewer.yaml`](recipes/reviewer.yaml) downloads and verifies the plan before reading the issue and PR diff. It posts one comment review with findings and a verdict, then writes `approve` or `changes_requested` to `/workspace/.review-verdict`. The App opened the PR, so the workflow uses this result file to decide whether a fix is required.
 
-[`recipes/coder-fix.yaml`](recipes/coder-fix.yaml) runs only for `changes_requested`. It downloads and verifies the plan, checks out the same PR, addresses in-scope findings, pushes signed commits to the existing branch, and replies on the PR. Its result file `/workspace/.fix-pushed` contains the pushed commit SHA. The pod uses the coder ServiceAccount and model, with its own projected tokens and step record.
+[`recipes/coder-fix.yaml`](recipes/coder-fix.yaml) runs only for `changes_requested`. It downloads and verifies the plan, checks out the same PR, addresses in-scope findings, pushes signed commits to the existing branch, and replies on the PR. Its result file `/workspace/.fix-pushed` contains the pushed commit SHA. The pod uses the coder ServiceAccount and its own model, with its own projected tokens and step record.
+
+Before Goose starts, the planner checks GitHub for branches with the exact `agent/<issue>-` prefix. A match skips Goose and reports exit code `78`. A failed lookup reports exit code `1`. Before pushing, the coder checks that its branch suffix contains two to four lowercase alphanumeric words joined by hyphens.
+
+Each agent pod sets `flok-ai.com/model` to its configured model and runs one Goose session named `step`. [`scripts/report-step.ts`](scripts/report-step.ts) exports it as JSON, uploads it as a `transcript` artifact, and reports the step’s start and finish times, exit code and token usage to platform-services. A failed export sends null usage. An upload failure still allows a report. Each platform-services request reads the projected token again. The script logs short status lines without request or response details, and the shell preserves the step’s exit code.
+
+When Argo sends `TERM` at a time limit, the shell trap attempts the same export and report with exit code `143` during the default termination grace period. The termination path allows four seconds per operation to fit the grace period. Other exits allow up to 60 seconds per operation.
 
 All agent pods use UID/GID 1000, independent `emptyDir` workspaces with `fsGroup: 1000`, and the image entrypoint for GitHub/AI credentials and coder signing. GitHub access comes from the token broker: the entrypoint exchanges the pod's projected `broker-token` ServiceAccount token (main container only, removed from `wait` by the pod patch) for an installation token scoped by ServiceAccount and the `flok-ai.com/repo` annotation. The App (`flok-ai[bot]`) opens PRs, and `julieio-goose` authors and signs commits. The mounted PAT is ignored while `GH_TOKEN_BROKER_URL` is set. Each recipe uses a single-file `subPath` mount because Goose refused the ConfigMap symlink in run `initial-release-7nzh4` (`Too many levels of symbolic links`). SubPath mounts do not receive ConfigMap updates in running pods; each workflow run creates fresh pods. Each role mounts its own CSI credentials and the two projected tokens. The pod patch removes the mirrored CSI and token mounts from `wait`, and Azure identity injection skips `init` and `wait`.
 
@@ -102,7 +109,9 @@ Human acceptance on a real test issue (not performed by these offline checks):
 3. Confirm the reviewer log reports a verified plan download and the PR has one comment review by `flok-ai[bot]` with a verdict. Exercise both verdicts. For `changes_requested`, confirm the same PR receives signed (**Verified**) fix commits and a reply. For `approve`, confirm Argo skips coder-fix.
 4. Confirm that the full run succeeds and check for legacy `hmac-*` Secret names using `kubectl get secrets -n agents -o name`. Review the logs and Workflow outputs privately for credential leakage. Record results in the [cutover issue](https://github.com/flok-ai/flok/issues/41).
 
-The projected-token flow, generated-pod mounts and both review paths are pending human verification on the cluster.
+5. With [platform-services#56](https://github.com/flok-ai/platform-services/issues/56) deployed, verify that every executed agent step has a transcript and a report with its model, tokens and cost. Confirm the PR branch follows `agent/<issue>-<short-name>`. Temporarily lower the coder step’s time limit and confirm that it still uploads the transcript and reports `143` (`time-limit`). Repeat with an existing task branch and confirm that Goose is skipped and the planner reports `78` (`precondition`). Check the logs for credential and SAS URL leakage.
+
+The projected-token flow, generated-pod mounts, review paths and step reporting are pending human verification on the cluster.
 
 ## Offline checks
 
@@ -142,6 +151,8 @@ ESLint checks code style; Argo lint and rendering check manifest structure only.
 | 2026-11-29 | #26 and ADR-017 supersede the HMAC credential flow above. Project separate pod-bound tokens for platform-services and the GitHub broker. Foreman registers the run in one call, and platform-services associates agent calls with the run and pod. Coordinate the hard switch through flok#41. |
 | 2026-11-29 | The workflow type is a literal foreman argument in each template, not Argo's `workflows.argoproj.io/workflow-template` label. Argo keeps Workflow labels as flat keys, so the expression `{{=workflow.labels['…']}}` stayed unresolved and platform-services rejected the registration with `400` (run `initial-release-mhqbj`). A literal step argument isn't a Workflow parameter, so submitters can't change it. Foreman now rejects a type that doesn't match platform-services' pattern. |
 | 2026-11-29 | #20: The shared GitHub App posts a comment review and returns its verdict in a file. One coder-fix pod runs for `changes_requested` with its own credential and step record. Planner, coder and reviewer have separate model parameters, and the fix pod uses the coder model. The existing time limits stay in place, with reviewer and coder-fix inheriting the planner and coder limits respectively. |
+| 2026-11-30 | #21: Report from the agent pod after the result check and on `TERM`, so platform-services receives the outcome and usage while the shell preserves the exit code. Use the pod annotation for cost and retain Foreman’s model summary. |
+
 
 ## License
 

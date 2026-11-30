@@ -25,6 +25,8 @@ spec:
         value: openai/gpt-5.2-codex
       - name: reviewer_model
         value: openai/gpt-5.2-codex
+      - name: coder_fix_model
+        value: openai/gpt-5.2-codex
   templates:
     - name: initial-release
       steps:
@@ -47,6 +49,8 @@ spec:
                   value: "{{workflow.parameters.coder_model}}"
                 - name: reviewer_model
                   value: "{{workflow.parameters.reviewer_model}}"
+                - name: coder_fix_model
+                  value: "{{workflow.parameters.coder_fix_model}}"
         - - name: planner
             template: planner
         - - name: coder
@@ -75,6 +79,7 @@ spec:
           azure.workload.identity/use: "true"
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/model: "{{workflow.parameters.planner_model}}"
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -88,6 +93,9 @@ spec:
               - mountPath: /mainctrfs/var/run/secrets/broker
                 $patch: delete
       volumes:
+        - name: agent-scripts
+          configMap:
+            name: agent-scripts
         - name: recipes
           configMap:
             name: initial-release-recipes
@@ -118,7 +126,28 @@ spec:
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
-        args: [sh, -c, "goose run --recipe /recipes/planner.yaml && test -f /workspace/.plan-uploaded"]
+        # Reserved exit codes: 78 = precondition failed, 143 = ended by SIGTERM.
+        args:
+          - sh
+          - -c
+          - |
+            started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
+            if refs=$(gh api "repos/$TASK_REPOSITORY/git/matching-refs/heads/agent/$TASK_ISSUE-" 2>/dev/null) &&
+               count=$(printf '%s' "$refs" | jq -er 'if type == "array" then length else error("Expected refs") end' 2>/dev/null); then
+              if [ "$count" -gt 0 ]; then
+                printf 'Precondition failed: a branch agent/%s-… already exists\n' "$TASK_ISSUE"
+                exit_code=78
+              else
+                goose run --name step --recipe /recipes/planner.yaml && test -f /workspace/.plan-uploaded
+                exit_code=$?
+              fi
+            else
+              printf 'Failed to check for existing task branches\n'
+              exit_code=1
+            fi
+            node /scripts/report-step.ts "$started_at" "$exit_code"
+            exit "$exit_code"
         env:
           - name: GH_TOKEN_BROKER_URL
             value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
@@ -139,6 +168,9 @@ spec:
           - name: GIT_USER_EMAIL
             value: me+goose@julie.io
         volumeMounts:
+          - name: agent-scripts
+            mountPath: /scripts
+            readOnly: true
           # subPath avoids ConfigMap symlinks, which Goose refuses to open.
           - name: recipes
             mountPath: /recipes/planner.yaml
@@ -175,6 +207,7 @@ spec:
           azure.workload.identity/use: "true"
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/model: "{{workflow.parameters.coder_model}}"
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -193,6 +226,9 @@ spec:
             valueFrom:
               path: /workspace/.pr-url
       volumes:
+        - name: agent-scripts
+          configMap:
+            name: agent-scripts
         - name: recipes
           configMap:
             name: initial-release-recipes
@@ -223,7 +259,17 @@ spec:
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
-        args: [sh, -c, "goose run --recipe /recipes/coder.yaml && test -s /workspace/.pr-url"]
+        # By convention, 143 means ended by SIGTERM.
+        args:
+          - sh
+          - -c
+          - |
+            started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
+            goose run --name step --recipe /recipes/coder.yaml && test -s /workspace/.pr-url
+            exit_code=$?
+            node /scripts/report-step.ts "$started_at" "$exit_code"
+            exit "$exit_code"
         env:
           - name: GH_TOKEN_BROKER_URL
             value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
@@ -244,6 +290,9 @@ spec:
           - name: GIT_USER_EMAIL
             value: me+goose@julie.io
         volumeMounts:
+          - name: agent-scripts
+            mountPath: /scripts
+            readOnly: true
           # subPath avoids ConfigMap symlinks, which Goose refuses to open.
           - name: recipes
             mountPath: /recipes/coder.yaml
@@ -283,6 +332,7 @@ spec:
           azure.workload.identity/use: "true"
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/model: "{{workflow.parameters.reviewer_model}}"
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -301,6 +351,9 @@ spec:
             valueFrom:
               path: /workspace/.review-verdict
       volumes:
+        - name: agent-scripts
+          configMap:
+            name: agent-scripts
         - name: recipes
           configMap:
             name: initial-release-recipes
@@ -332,13 +385,19 @@ spec:
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
         # Compare the complete file so only the two exact output values pass.
+        # By convention, 143 means ended by SIGTERM.
         args:
           - sh
           - -c
           - |
-            goose run --recipe /recipes/reviewer.yaml &&
+            started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
+            goose run --name step --recipe /recipes/reviewer.yaml &&
               (printf %s approve | cmp -s /workspace/.review-verdict - ||
                printf %s changes_requested | cmp -s /workspace/.review-verdict -)
+            exit_code=$?
+            node /scripts/report-step.ts "$started_at" "$exit_code"
+            exit "$exit_code"
         env:
           - name: GH_TOKEN_BROKER_URL
             value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
@@ -357,6 +416,9 @@ spec:
           - name: GOOSE_TELEMETRY_ENABLED
             value: "false"
         volumeMounts:
+          - name: agent-scripts
+            mountPath: /scripts
+            readOnly: true
           # subPath avoids ConfigMap symlinks, which Goose refuses to open.
           - name: recipes
             mountPath: /recipes/reviewer.yaml
@@ -396,6 +458,7 @@ spec:
           azure.workload.identity/use: "true"
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/model: "{{workflow.parameters.coder_fix_model}}"
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -409,6 +472,9 @@ spec:
               - mountPath: /mainctrfs/var/run/secrets/broker
                 $patch: delete
       volumes:
+        - name: agent-scripts
+          configMap:
+            name: agent-scripts
         - name: recipes
           configMap:
             name: initial-release-recipes
@@ -439,7 +505,17 @@ spec:
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
-        args: [sh, -c, "goose run --recipe /recipes/coder-fix.yaml && test -s /workspace/.fix-pushed"]
+        # By convention, 143 means ended by SIGTERM.
+        args:
+          - sh
+          - -c
+          - |
+            started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
+            goose run --name step --recipe /recipes/coder-fix.yaml && test -s /workspace/.fix-pushed
+            exit_code=$?
+            node /scripts/report-step.ts "$started_at" "$exit_code"
+            exit "$exit_code"
         env:
           - name: GH_TOKEN_BROKER_URL
             value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
@@ -452,7 +528,7 @@ spec:
           - name: GOOSE_PROVIDER
             value: vercel_ai_gateway
           - name: GOOSE_MODEL
-            value: "{{workflow.parameters.coder_model}}"
+            value: "{{workflow.parameters.coder_fix_model}}"
           - name: GOOSE_MODE
             value: auto
           - name: GOOSE_TELEMETRY_ENABLED
@@ -462,6 +538,9 @@ spec:
           - name: GIT_USER_EMAIL
             value: me+goose@julie.io
         volumeMounts:
+          - name: agent-scripts
+            mountPath: /scripts
+            readOnly: true
           # subPath avoids ConfigMap symlinks, which Goose refuses to open.
           - name: recipes
             mountPath: /recipes/coder-fix.yaml

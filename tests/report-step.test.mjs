@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import { test } from 'node:test';
+import { reportStep } from '../scripts/report-step.ts';
+
+const startedAt = '2026-01-01T00:00:00Z';
+const transcript = Buffer.from('{"accumulated_usage":{"input_tokens":4,"output_tokens":2,"cache_write_input_tokens":0}}');
+const sasUrl = 'https://example.test/transcript?secret=fake';
+const api = 'http://platform-services.platform.svc.cluster.local/api';
+
+function mockReport(t, { failedExport = false, request }) {
+  let tokenReads = 0;
+  const goose = t.mock.method(childProcess, 'execFileSync', () => {
+    if (failedExport) {
+      throw new Error(sasUrl);
+    }
+  });
+  t.mock.method(fs, 'readFile', async (path) => {
+    if (path === '/workspace/transcript.json') {
+      return transcript;
+    }
+    assert.equal(path, '/var/run/secrets/platform-services/token');
+    return 'token-' + ++tokenReads;
+  });
+  const fetch = t.mock.method(globalThis, 'fetch', request);
+  const log = t.mock.method(console, 'log', () => {});
+  const timeout = t.mock.method(AbortSignal, 'timeout');
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  return {
+    goose,
+    fetch,
+    log,
+    timeout,
+  };
+}
+
+for (const [exitCode, timeoutMs] of [[0, 60_000], [143, 4000]]) {
+  test('exports the transcript and reports usage for exit code ' + exitCode, async (t) => {
+    const responses = [
+      Response.json({
+        id: 'artifact',
+        upload: { url: sasUrl },
+      }, { status: 201 }),
+      new Response(null, { status: 201 }),
+      Response.json({ state: 'uploaded' }),
+      Response.json({ stepId: 'step-id' }),
+    ];
+    const { goose, fetch, timeout } = mockReport(t, { request: async () => responses.shift() });
+    await reportStep(startedAt, exitCode);
+    assert.equal(goose.mock.calls[0].arguments[2].timeout, timeoutMs);
+    assert.deepEqual(timeout.mock.calls.map(({ arguments: args }) => args[0]), Array(4).fill(timeoutMs));
+
+    assert.deepEqual(goose.mock.calls[0].arguments.slice(0, 2), [
+      'goose',
+      [
+        'session',
+        'export',
+        '--name',
+        'step',
+        '--format',
+        'json',
+        '-o',
+        '/workspace/transcript.json',
+      ],
+    ]);
+    const calls = fetch.mock.calls.map(({ arguments: [url, options] }) => [
+      url,
+      options.method,
+      options.headers.Authorization,
+    ]);
+    assert.deepEqual(calls, [
+      [api + '/artifacts', 'POST', 'Bearer token-1'],
+      [sasUrl, 'PUT', undefined],
+      [api + '/artifacts/artifact', 'PUT', 'Bearer token-2'],
+      [api + '/steps/report', 'POST', 'Bearer token-3'],
+    ]);
+    const [register, upload, confirm, report] = fetch.mock.calls.map(({ arguments: [, options] }) => options);
+    assert.deepEqual(JSON.parse(register.body), {
+      name: 'transcript',
+      contentType: 'application/json',
+    });
+    assert.equal(upload.headers['x-ms-blob-type'], 'BlockBlob');
+    assert.equal(upload.body, transcript);
+    assert.deepEqual(JSON.parse(confirm.body), {
+      state: 'uploaded',
+      sizeBytes: transcript.length,
+      sha256: 'a6c7b6a601ce13c041d83046f0e9ba9526d6c17e0825843f49916f88ce79987c',
+    });
+
+    const { finishedAt, ...body } = JSON.parse(report.body);
+    assert.ok(Date.parse(finishedAt) >= Date.parse(startedAt));
+    assert.deepEqual(body, {
+      startedAt,
+      exitCode,
+      usage: {
+        inputTokens: 4,
+        outputTokens: 2,
+        cacheReadInputTokens: null,
+        cacheWriteInputTokens: 0,
+      },
+    });
+  });
+}
+
+test('failed export skips upload and sends null usage, accepting a 409', async (t) => {
+  const { fetch, log } = mockReport(t, {
+    failedExport: true,
+    request: async () => new Response(null, { status: 409 }),
+  });
+  await reportStep(startedAt, 78);
+
+  assert.equal(fetch.mock.callCount(), 1);
+  const [url, options] = fetch.mock.calls[0].arguments;
+  assert.equal(url, api + '/steps/report');
+  assert.equal(JSON.parse(options.body).usage, null);
+  assert.equal(JSON.parse(options.body).exitCode, 78);
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args[0]), [
+    'Transcript export failed',
+    'Step report recorded',
+  ]);
+});
+
+test('network failures in upload and report resolve without leaking request details', async (t) => {
+  const { fetch, log } = mockReport(t, {
+    request: async () => {
+      throw new Error(sasUrl);
+    },
+  });
+  await reportStep(startedAt, 1);
+
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(fetch.mock.calls[1].arguments[0], api + '/steps/report');
+  assert.equal(JSON.parse(fetch.mock.calls[1].arguments[1].body).usage.inputTokens, 4);
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args[0]), [
+    'Transcript upload failed',
+    'Step report failed',
+  ]);
+});
