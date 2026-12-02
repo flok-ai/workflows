@@ -1,7 +1,7 @@
 ## Git & GitHub Workflow
 
 > [!NOTE]
-> Maintained in the parent flok repository. Edit the source there, not this distributed copy.
+> Source: [flok-ai/flok](https://github.com/flok-ai/flok/blob/main/.agents/shared/github-workflow.md). Other repositories get a synced copy; change the source, not a copy.
 
 ### Agent identity and credentials
 

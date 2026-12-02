@@ -1,7 +1,7 @@
 ## Communication
 
 > [!NOTE]
-> Maintained in the parent flok repository. Edit the source there, not this distributed copy.
+> Source: [flok-ai/flok](https://github.com/flok-ai/flok/blob/main/.agents/shared/communication.md). Other repositories get a synced copy; change the source, not a copy.
 
 ### Conversation and reporting
 
