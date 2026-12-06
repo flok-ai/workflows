@@ -5,11 +5,9 @@
 
 ### Collaboration and scope
 
-- Default to interactive work with the human architect. An explicit task or GitHub issue defines the scope for independent work. Ask when direction is unclear; do not invent a task or design decision.
+- An explicit task or GitHub issue defines the scope for independent work. Do not invent a task or design decision.
 - Read the repository's reading order and task-relevant docs and source before proposing changes. Explicitly read applicable nested instructions and linked shared files; do not assume the harness loaded them.
-- Keep broadly applicable rules in shared instructions and project-specific rules in the applicable repository or nested `AGENTS.md`. Skills describe procedures and reference those rules instead of duplicating them.
 - Keep tasks understandable from their explicit input and repository files, without another checkout, personal memory, or conversation history. Link to platform design and ADRs when they are required context.
-- Ask who else writes a shared resource before concurrency bites.
 
 ### POC scope and complexity
 
