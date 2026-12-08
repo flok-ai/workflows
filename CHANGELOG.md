@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-08
+
+`initial-release` now reviews the pull request it opens, runs one fix round when the reviewer requests changes, and reports step and workflow outcomes to platform-services.
+
+### Added
+
+- Review pull requests and run one `coder-fix` step when the reviewer requests changes. The workflow checks the reviewer's verdict before deciding whether to run the fix ([#29](https://github.com/flok-ai/workflows/pull/29), [#30](https://github.com/flok-ai/workflows/pull/30)).
+- Upload Goose transcripts and report agent step timing, exit codes, and token usage, including prompt-cache reads and writes ([#32](https://github.com/flok-ai/workflows/pull/32)).
+- Report workflow status, duration, pull request URL when available, and failure details through an Argo exit handler ([#33](https://github.com/flok-ai/workflows/pull/33)).
+- Enable Vercel AI Gateway automatic prompt caching for the four listed Claude models in `initial-release`. The default Codex model retains its 400,000-token context limit. Claude prompt caching was confirmed in a live run ([#41](https://github.com/flok-ai/workflows/pull/41#issuecomment-7511612780)).
+
+### Changed
+
+- Replace `MODEL` in `make submit-workflow` with `PLANNER_MODEL`, `CODER_MODEL`, `REVIEWER_MODEL`, and `CODER_FIX_MODEL`. Direct Argo submissions use the corresponding lowercase workflow parameters ([#29](https://github.com/flok-ai/workflows/pull/29), [#32](https://github.com/flok-ai/workflows/pull/32)).
+- Foreman registers the run in a single request. Each workflow template supplies its workflow type explicitly ([#27](https://github.com/flok-ai/workflows/pull/27), [#28](https://github.com/flok-ai/workflows/pull/28)).
+
+### Security
+
+- Replace HMAC credentials for platform-services with projected pod-bound ServiceAccount tokens. Deploy a compatible platform-services version before submitting workflows with these templates ([#27](https://github.com/flok-ai/workflows/pull/27)).
+- Rename the target repository annotation to `flok-ai.com/repo`. The GitHub token broker must read the same annotation ([#25](https://github.com/flok-ai/workflows/pull/25)).
+
 ## [0.2.0] - 2026-11-20
 
 Relicensed for the move to [flok](https://github.com/flok-ai).
@@ -30,5 +51,6 @@ Initial release: issue in, signed pull request out. `foreman → planner → cod
 
 - Argo's mirrored credential mounts are removed from its helper container.
 
+[0.3.0]: https://github.com/flok-ai/workflows/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/julie-ng/ai-native-sdlc-workflows/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/julie-ng/ai-native-sdlc-workflows/releases/tag/v0.1.0
