@@ -57,7 +57,7 @@ flowchart LR
   outcome --> reporter["run-reporter onExit"]
 ```
 
-Run from this repository root. Both targets accept `template=<name>` and default to `initial-release`. `make update-workflow` renders, lints, and applies the configured Kustomize bundle for that template. The `initial-release` bundle includes the `foreman` and `run-reporter` templates, all four recipes and their TypeScript scripts. `make submit-workflow` starts a run from the named WorkflowTemplate in the `agents` namespace. Set `ACR` in your environment to your registry host with `export ACR='your-registry.azurecr.io'`, replacing the example host with yours.
+Run from this repository root. Both targets accept `template=<name>` and default to `initial-release`. `make update-workflow` renders, lints, and applies the configured Kustomize bundle for that template. The `initial-release` bundle includes the `foreman` and `run-reporter` templates, all four recipes, their TypeScript scripts and the custom Goose provider. `make submit-workflow` starts a run from the named WorkflowTemplate in the `agents` namespace. Set `ACR` in your environment to your registry host with `export ACR='your-registry.azurecr.io'`, replacing the example host with yours.
 
 ```sh
 make update-workflow
@@ -73,6 +73,18 @@ make submit-workflow REPOSITORY=julie-ng/aks-architect-ai ISSUE='<real-issue-num
 | `coder_model` | `openai/gpt-5.2-codex` | Coder model. Set with `CODER_MODEL` in Make. |
 | `reviewer_model` | `openai/gpt-5.2-codex` | Reviewer model. Set with `REVIEWER_MODEL` in Make. |
 | `coder_fix_model` | `openai/gpt-5.2-codex` | Coder-fix model. Set with `CODER_FIX_MODEL` in Make. |
+
+#### Prompt caching
+
+All four agent steps use the `vercel_ai_gateway_cached` Goose provider. The Kustomize bundle generates the `goose-custom-providers` ConfigMap, and each step mounts its provider JSON as a read-only file.
+
+[`providers/vercel_ai_gateway_cached.json`](providers/vercel_ai_gateway_cached.json) enables [Vercel AI Gateway automatic prompt caching](https://vercel.com/docs/ai-gateway/models-and-providers/automatic-caching) for `anthropic/claude-sonnet-5`, `anthropic/claude-sonnet-5.5`, `anthropic/claude-opus-5` and `anthropic/claude-opus-5.5`. Unlisted Claude models still run without prompt caching. OpenAI models continue to use their native prompt caching.
+
+To add a Claude model, look up its ID and context window in the [AI Gateway model list](https://ai-gateway.vercel.sh/v1/models). Add a `models` entry with that ID as `name`, the window as `context_limit` and the same `request_params` as the existing Claude entries. Run `make update-workflow` between runs so the next pods mount the updated file.
+
+Live validation is pending. With a low gateway spend limit, run `initial-release` using one listed Claude model for a step that makes multiple model calls. Check the step transcript for cache writes on the first call and cache reads on later calls. Confirm both totals are positive in the corresponding `steps` row. Run with the default `openai/gpt-5.2-codex` models and confirm the workflow completes and still reports cache reads.
+
+#### Agent execution
 
 All agent containers run Goose through the image entrypoint and `sh -c`, starting in `/workspace`, so Goose and tool output reach the step logs. After Goose exits successfully, the shell requires the step’s result file and checks the reviewer’s verdict against the two allowed values. The recipes contain the commands for cloning and artifact transfer.
 
