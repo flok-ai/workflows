@@ -1,0 +1,54 @@
+{
+  "name": "vercel_ai_gateway_cached",
+  "engine": "openai",
+  "display_name": "Vercel AI Gateway (Anthropic auto caching)",
+  "api_key_env": "AI_GATEWAY_API_KEY",
+  "base_url": "https://ai-gateway.vercel.sh/v1/chat/completions",
+  "supports_streaming": true,
+  "models": [
+    {
+      "name": "anthropic/claude-sonnet-5",
+      "context_limit": 1000000,
+      "request_params": {
+        "providerOptions": {
+          "gateway": {
+            "caching": "auto"
+          }
+        }
+      }
+    },
+    {
+      "name": "anthropic/claude-sonnet-5.5",
+      "context_limit": 1000000,
+      "request_params": {
+        "providerOptions": {
+          "gateway": {
+            "caching": "auto"
+          }
+        }
+      }
+    },
+    {
+      "name": "anthropic/claude-opus-5",
+      "context_limit": 1000000,
+      "request_params": {
+        "providerOptions": {
+          "gateway": {
+            "caching": "auto"
+          }
+        }
+      }
+    },
+    {
+      "name": "anthropic/claude-opus-5.5",
+      "context_limit": 1000000,
+      "request_params": {
+        "providerOptions": {
+          "gateway": {
+            "caching": "auto"
+          }
+        }
+      }
+    }
+  ]
+}
