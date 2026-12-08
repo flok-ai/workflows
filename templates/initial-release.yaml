@@ -116,6 +116,9 @@ spec:
         - name: recipes
           configMap:
             name: initial-release-recipes
+        - name: goose-custom-providers
+          configMap:
+            name: goose-custom-providers
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -173,7 +176,7 @@ spec:
           - name: TASK_ISSUE
             value: "{{workflow.parameters.issue}}"
           - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway
+            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.planner_model}}"
           - name: GOOSE_MODE
@@ -192,6 +195,10 @@ spec:
           - name: recipes
             mountPath: /recipes/planner.yaml
             subPath: planner.yaml
+            readOnly: true
+          - name: goose-custom-providers
+            mountPath: /home/goose/.config/goose/custom_providers/vercel_ai_gateway_cached.json
+            subPath: vercel_ai_gateway_cached.json
             readOnly: true
           - name: workspace
             mountPath: /workspace
@@ -251,6 +258,9 @@ spec:
         - name: recipes
           configMap:
             name: initial-release-recipes
+        - name: goose-custom-providers
+          configMap:
+            name: goose-custom-providers
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -297,7 +307,7 @@ spec:
           - name: TASK_ISSUE
             value: "{{workflow.parameters.issue}}"
           - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway
+            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.coder_model}}"
           - name: GOOSE_MODE
@@ -316,6 +326,10 @@ spec:
           - name: recipes
             mountPath: /recipes/coder.yaml
             subPath: coder.yaml
+            readOnly: true
+          - name: goose-custom-providers
+            mountPath: /home/goose/.config/goose/custom_providers/vercel_ai_gateway_cached.json
+            subPath: vercel_ai_gateway_cached.json
             readOnly: true
           - name: workspace
             mountPath: /workspace
@@ -376,6 +390,9 @@ spec:
         - name: recipes
           configMap:
             name: initial-release-recipes
+        - name: goose-custom-providers
+          configMap:
+            name: goose-custom-providers
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -427,7 +444,7 @@ spec:
           - name: TASK_PR_URL
             value: "{{inputs.parameters.pr-url}}"
           - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway
+            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.reviewer_model}}"
           - name: GOOSE_MODE
@@ -442,6 +459,10 @@ spec:
           - name: recipes
             mountPath: /recipes/reviewer.yaml
             subPath: reviewer.yaml
+            readOnly: true
+          - name: goose-custom-providers
+            mountPath: /home/goose/.config/goose/custom_providers/vercel_ai_gateway_cached.json
+            subPath: vercel_ai_gateway_cached.json
             readOnly: true
           - name: workspace
             mountPath: /workspace
@@ -497,6 +518,9 @@ spec:
         - name: recipes
           configMap:
             name: initial-release-recipes
+        - name: goose-custom-providers
+          configMap:
+            name: goose-custom-providers
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -545,7 +569,7 @@ spec:
           - name: TASK_PR_URL
             value: "{{inputs.parameters.pr-url}}"
           - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway
+            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.coder_fix_model}}"
           - name: GOOSE_MODE
@@ -564,6 +588,10 @@ spec:
           - name: recipes
             mountPath: /recipes/coder-fix.yaml
             subPath: coder-fix.yaml
+            readOnly: true
+          - name: goose-custom-providers
+            mountPath: /home/goose/.config/goose/custom_providers/vercel_ai_gateway_cached.json
+            subPath: vercel_ai_gateway_cached.json
             readOnly: true
           - name: workspace
             mountPath: /workspace
