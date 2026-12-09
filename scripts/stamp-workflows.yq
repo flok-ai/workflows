@@ -7,6 +7,6 @@
 ) |
 (select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("container")) |
   select(.container.image == "agent-base:apply-time")) |= (
-  .container.image = strenv(ACR) + "/" + strenv(AGENT_IMAGE) + "@" + strenv(IMAGE_DIGEST) |
+  .container.image = strenv(ACR) + "/" + strenv(AGENT_IMAGE) + "@" + strenv(AGENT_IMAGE_DIGEST) |
   .metadata.annotations."flok-ai.com/agent-image" = strenv(AGENT_IMAGE)
 )

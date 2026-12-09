@@ -36,9 +36,11 @@ update-workflow:
 	  trap 'rm -f "$$raw"' EXIT && \
 	  kubectl kustomize '$(bundle_$(template))' > "$$raw" && \
 	  printf '%s\n' "$$versions" | { \
-	    read -r workflows_version tag digest && \
-	    WORKFLOWS_VERSION="$$workflows_version" AGENT_IMAGE="agent-base:$$tag" IMAGE_DIGEST="$$digest" \
-	      yq --from-file scripts/stamp-workflows.yq "$$raw" > tmp-manifests/$(template)-manifests.yaml; \
+	    read -r WORKFLOWS_VERSION tag AGENT_IMAGE_DIGEST && \
+	    export WORKFLOWS_VERSION AGENT_IMAGE="agent-base:$$tag" AGENT_IMAGE_DIGEST && \
+	    yq --from-file scripts/stamp-workflows.yq "$$raw" > tmp-manifests/$(template)-manifests.yaml && \
+	    unstamped=$$(yq --from-file scripts/check-template-stamps.yq tmp-manifests/$(template)-manifests.yaml) && \
+	    { [ -z "$$unstamped" ] || { printf '%s\n' "$$unstamped" >&2; exit 1; }; }; \
 	  }
 	argo lint --offline tmp-manifests/$(template)-manifests.yaml
 	kubectl apply -f tmp-manifests/$(template)-manifests.yaml
