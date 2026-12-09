@@ -28,6 +28,14 @@ spec:
         value: openai/gpt-5.2-codex
       - name: coder_fix_model
         value: openai/gpt-5.2-codex
+      - name: planner_max_turns
+        value: "60"
+      - name: coder_max_turns
+        value: "150"
+      - name: reviewer_max_turns
+        value: "50"
+      - name: coder_fix_max_turns
+        value: "100"
   templates:
     - name: initial-release
       steps:
@@ -159,7 +167,7 @@ spec:
                 printf 'Precondition failed: a branch agent/%s-… already exists\n' "$TASK_ISSUE"
                 exit_code=78
               else
-                goose run --name step --recipe /recipes/planner.yaml && test -f /workspace/.plan-uploaded
+                goose run --name step --recipe /recipes/planner.yaml --max-turns "$STEP_MAX_TURNS" && test -f /workspace/.plan-uploaded
                 exit_code=$?
               fi
             else
@@ -179,6 +187,8 @@ spec:
             value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.planner_model}}"
+          - name: STEP_MAX_TURNS
+            value: "{{workflow.parameters.planner_max_turns}}"
           - name: GOOSE_MODE
             value: auto
           - name: GOOSE_TELEMETRY_ENABLED
@@ -295,7 +305,7 @@ spec:
           - |
             started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
             trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
-            goose run --name step --recipe /recipes/coder.yaml && test -s /workspace/.pr-url
+            goose run --name step --recipe /recipes/coder.yaml --max-turns "$STEP_MAX_TURNS" && test -s /workspace/.pr-url
             exit_code=$?
             node /scripts/report-step.ts "$started_at" "$exit_code"
             exit "$exit_code"
@@ -310,6 +320,8 @@ spec:
             value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.coder_model}}"
+          - name: STEP_MAX_TURNS
+            value: "{{workflow.parameters.coder_max_turns}}"
           - name: GOOSE_MODE
             value: auto
           - name: GOOSE_TELEMETRY_ENABLED
@@ -428,7 +440,7 @@ spec:
           - |
             started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
             trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
-            goose run --name step --recipe /recipes/reviewer.yaml &&
+            goose run --name step --recipe /recipes/reviewer.yaml --max-turns "$STEP_MAX_TURNS" &&
               (printf %s approve | cmp -s /workspace/.review-verdict - ||
                printf %s changes_requested | cmp -s /workspace/.review-verdict -)
             exit_code=$?
@@ -447,6 +459,8 @@ spec:
             value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.reviewer_model}}"
+          - name: STEP_MAX_TURNS
+            value: "{{workflow.parameters.reviewer_max_turns}}"
           - name: GOOSE_MODE
             value: auto
           - name: GOOSE_TELEMETRY_ENABLED
@@ -555,7 +569,7 @@ spec:
           - |
             started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
             trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
-            goose run --name step --recipe /recipes/coder-fix.yaml && test -s /workspace/.fix-pushed
+            goose run --name step --recipe /recipes/coder-fix.yaml --max-turns "$STEP_MAX_TURNS" && test -s /workspace/.fix-pushed
             exit_code=$?
             node /scripts/report-step.ts "$started_at" "$exit_code"
             exit "$exit_code"
@@ -572,6 +586,8 @@ spec:
             value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.coder_fix_model}}"
+          - name: STEP_MAX_TURNS
+            value: "{{workflow.parameters.coder_fix_max_turns}}"
           - name: GOOSE_MODE
             value: auto
           - name: GOOSE_TELEMETRY_ENABLED

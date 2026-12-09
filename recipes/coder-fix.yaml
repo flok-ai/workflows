@@ -79,5 +79,3 @@ prompt: |
 extensions:
   - type: builtin
     name: developer
-settings:
-  max_turns: 60

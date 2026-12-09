@@ -73,6 +73,12 @@ make submit-workflow REPOSITORY=julie-ng/aks-architect-ai ISSUE='<real-issue-num
 | `coder_model` | `openai/gpt-5.2-codex` | Coder model. Set with `CODER_MODEL` in Make. |
 | `reviewer_model` | `openai/gpt-5.2-codex` | Reviewer model. Set with `REVIEWER_MODEL` in Make. |
 | `coder_fix_model` | `openai/gpt-5.2-codex` | Coder-fix model. Set with `CODER_FIX_MODEL` in Make. |
+| `planner_max_turns` | `60` | Planner Goose turn limit. Set with `PLANNER_MAX_TURNS` in Make. |
+| `coder_max_turns` | `150` | Coder Goose turn limit. Set with `CODER_MAX_TURNS` in Make. |
+| `reviewer_max_turns` | `50` | Reviewer Goose turn limit. Set with `REVIEWER_MAX_TURNS` in Make. |
+| `coder_fix_max_turns` | `100` | Coder-fix Goose turn limit. Set with `CODER_FIX_MAX_TURNS` in Make. |
+
+Each step passes its limit to `goose run --max-turns`. Recipe `settings.max_turns` has no effect with `goose run --recipe`.
 
 #### Prompt caching
 
