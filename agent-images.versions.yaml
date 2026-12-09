@@ -1,0 +1,12 @@
+# Agent images per step. make resolve-versions resolves each tag to its digest in ACR.
+# Bump with a PR when agent-images publishes a release.
+# ACR tags drop the release's "v": release v0.4.0 becomes agent-base:0.4.0.
+defaults:
+  image: agent-base
+  tag: "0.4.0"
+steps:
+  planner: {}
+  coder: {}
+  reviewer: {}
+  coder-fix: {}
+  smoke-test: {}

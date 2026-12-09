@@ -16,7 +16,7 @@ export ACR
 
 help:
 	@printf '%s\n' \
-	  'make resolve-versions                  Print the workflows version, agent image tag, and ACR digest' \
+	  'make resolve-versions                  Print the workflows version and each agent step image, tag, and digest' \
 	  'make update-workflow [template=name]    Resolve versions, render, lint, and apply the template bundle' \
 	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [template=name]' \
 	  '                                      Submit and watch a workflow run' \
@@ -26,22 +26,24 @@ help:
 	  'Each model defaults to openai/gpt-5.2-codex.'
 
 resolve-versions:
-	@sh scripts/resolve-versions.sh "$$ACR"
+	$(if $(bundle_$(template)),,$(error No Kustomize bundle configured for template '$(template)'))
+	@work=$$(mktemp -d) && \
+	  trap 'rm -rf "$$work"' EXIT && \
+	  kubectl kustomize '$(bundle_$(template))' > "$$work/raw.yaml" && \
+	  sh scripts/resolve-versions.sh "$$ACR" "$$work/raw.yaml" > "$$work/versions.yaml" && \
+	  cat "$$work/versions.yaml"
 
 update-workflow:
 	$(if $(bundle_$(template)),,$(error No Kustomize bundle configured for template '$(template)'))
-	@versions=$$(sh scripts/resolve-versions.sh "$$ACR") && \
-	  mkdir -p tmp-manifests && \
-	  raw=$$(mktemp tmp-manifests/unstamped.XXXXXX) && \
-	  trap 'rm -f "$$raw"' EXIT && \
-	  kubectl kustomize '$(bundle_$(template))' > "$$raw" && \
-	  printf '%s\n' "$$versions" | { \
-	    read -r WORKFLOWS_VERSION tag AGENT_IMAGE_DIGEST && \
-	    export WORKFLOWS_VERSION AGENT_IMAGE="agent-base:$$tag" AGENT_IMAGE_DIGEST && \
-	    yq --from-file scripts/stamp-workflows.yq "$$raw" > tmp-manifests/$(template)-manifests.yaml && \
-	    unstamped=$$(yq --from-file scripts/check-template-stamps.yq tmp-manifests/$(template)-manifests.yaml) && \
-	    { [ -z "$$unstamped" ] || { printf '%s\n' "$$unstamped" >&2; exit 1; }; }; \
-	  }
+	@mkdir -p tmp-manifests && \
+	  work=$$(mktemp -d) && \
+	  trap 'rm -rf "$$work"' EXIT && \
+	  export RESOLVED_VERSIONS="$$work/versions.yaml" && \
+	  kubectl kustomize '$(bundle_$(template))' > "$$work/raw.yaml" && \
+	  sh scripts/resolve-versions.sh "$$ACR" "$$work/raw.yaml" > "$$RESOLVED_VERSIONS" && \
+	  yq --from-file scripts/stamp-workflows.yq "$$work/raw.yaml" > tmp-manifests/$(template)-manifests.yaml && \
+	  unstamped=$$(yq --from-file scripts/check-template-stamps.yq tmp-manifests/$(template)-manifests.yaml) && \
+	  { [ -z "$$unstamped" ] || { printf '%s\n' "$$unstamped" >&2; exit 1; }; }
 	argo lint --offline tmp-manifests/$(template)-manifests.yaml
 	kubectl apply -f tmp-manifests/$(template)-manifests.yaml
 

@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- Pin the agent image to a release tag and ACR digest at apply time, and record workflow version and agent turn caps on each run ([#47](https://github.com/flok-ai/workflows/issues/47)). Set ACR for `make resolve-versions` and `make update-workflow`. Deploy [platform-services#110](https://github.com/flok-ai/platform-services/issues/110) first.
+- Pin each agent step's image in `agent-images.versions.yaml`, resolve its digest in ACR at apply time, and record workflow version and agent turn caps on each run ([#47](https://github.com/flok-ai/workflows/issues/47)). Set ACR for `make resolve-versions` and `make update-workflow`. Deploy [platform-services#110](https://github.com/flok-ai/platform-services/issues/110) first.
 
 ### Added
 

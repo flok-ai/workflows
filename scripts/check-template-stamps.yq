@@ -1,17 +1,19 @@
+load(strenv(RESOLVED_VERSIONS)) as $versions |
 select(.kind == "WorkflowTemplate") | .metadata.name as $template |
 (
   (
     .spec.templates[] |
     select(.container.command[0] == "/usr/local/bin/agent-entrypoint" or .container.image == "agent-base:apply-time") |
-    select(.container.image != (strenv(ACR) + "/" + strenv(AGENT_IMAGE) + "@" + strenv(AGENT_IMAGE_DIGEST)) or
-      .metadata.annotations."flok-ai.com/agent-image" != strenv(AGENT_IMAGE)) |
+    .name as $step | $versions.steps[$step] as $image |
+    select($image == null or .container.image != (strenv(ACR) + "/" + $image.image + "@" + $image.digest) or
+      .metadata.annotations."flok-ai.com/agent-image" != ($image.image + ":" + $image.tag)) |
     "Missing agent image stamp for " + $template + "/" + .name
   ),
   (
     .spec.templates[].steps[]?[]? |
     select(.name == "foreman" or .templateRef.name == "foreman") |
     select((.arguments.parameters // []) |
-      (any_c(.name == "workflows-version" and .value == strenv(WORKFLOWS_VERSION)) and
+      (any_c(.name == "workflows-version" and .value == $versions.workflowsVersion) and
         any_c(.name == "workflow-type" and .value == $template)) | not) |
     "Missing foreman workflow type or version stamp for " + $template + "/" + .name
   )

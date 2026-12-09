@@ -13,14 +13,16 @@ make resolve-versions
 make update-workflow
 ```
 
-`make resolve-versions` prints the workflows version from `git describe --tags --always --dirty`, the pinned agent image tag, and its digest in ACR. It fails if the tag cannot be resolved and makes no cluster changes.
+`make resolve-versions` prints the workflows version from `git describe --tags --always --dirty` and each agent step's image, tag, and ACR digest. It fails if an agent step lacks a configured image or if ACR cannot resolve a tag. It makes no cluster changes.
 
-`make update-workflow` resolves the same values, renders the workflow templates, recipes, TypeScript scripts and Goose provider configuration, then lints and applies the stamped bundle. It sets the foreman workflow type from the calling template’s name and uses `<acr>/agent-base:<tag>@<digest>` for all agent steps, including the smoke test. Each agent pod carries the declared tag at `flok-ai.com/agent-image`.
+`make update-workflow` renders the workflow templates, recipes, TypeScript scripts and Goose provider configuration. It stamps the foreman's workflow type and workflows version, sets each agent step's image to `<acr>/<image>@<digest>`, and sets its `flok-ai.com/agent-image` annotation to `<image>:<tag>`. The update verifies the stamps before linting and applying the bundle.
 
 > [!IMPORTANT]
-> Agent-images Git release tags use a `v` prefix, as in `v0.4.0`. Container image tags in ACR use the bare version, as in `agent-base:0.4.0`. The [`agent-image-version`](agent-image-version) file pins the Git release tag. The version resolver strips the prefix before looking up the image digest in ACR.
+> Agent-images Git release tags use a `v` prefix, as in `v0.4.0`. ACR image tags use the bare version, as in `agent-base:0.4.0`. Use the ACR tag in [`agent-images.versions.yaml`](agent-images.versions.yaml).
 
-To bump the image, update the release pin in a PR. Verify it with `make resolve-versions` and apply from merged `main`. After both deployments, submit one run and check that the viewer shows the workflows version, turn caps, declared image, and an image ID whose digest matches the resolved digest.
+Each agent step has an entry under `steps`, including `smoke-test`. An empty entry (`{}`) inherits both `image` and `tag` from `defaults`. Set either field on a step to override it. The four initial-release keys match `stepModels`. This file is maintained in the workflows repository and consumed at apply time.
+
+To bump the image, update the default or step-specific tag in a PR. Verify it with `make resolve-versions` and apply from merged `main`. After both deployments, submit one run and check that the viewer shows the workflows version, turn caps, declared image, and an image ID whose digest matches the resolved digest.
 
 ## Templates
 
