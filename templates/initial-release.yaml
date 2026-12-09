@@ -60,6 +60,14 @@ spec:
                   value: "{{workflow.parameters.reviewer_model}}"
                 - name: coder_fix_model
                   value: "{{workflow.parameters.coder_fix_model}}"
+                - name: planner_max_turns
+                  value: "{{workflow.parameters.planner_max_turns}}"
+                - name: coder_max_turns
+                  value: "{{workflow.parameters.coder_max_turns}}"
+                - name: reviewer_max_turns
+                  value: "{{workflow.parameters.reviewer_max_turns}}"
+                - name: coder_fix_max_turns
+                  value: "{{workflow.parameters.coder_fix_max_turns}}"
         - - name: planner
             template: planner
         - - name: coder

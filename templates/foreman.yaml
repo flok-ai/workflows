@@ -43,6 +43,16 @@ spec:
           - name: coder_model
           - name: reviewer_model
           - name: coder_fix_model
+          - name: workflows-version
+            default: ""
+          - name: planner_max_turns
+            default: ""
+          - name: coder_max_turns
+            default: ""
+          - name: reviewer_max_turns
+            default: ""
+          - name: coder_fix_max_turns
+            default: ""
       # Argo mirrors main mounts into wait; remove the credential copies after
       # pod construction. The executor keeps its own argo-executor API token.
       podSpecPatch: |
@@ -85,6 +95,16 @@ spec:
             value: "{{inputs.parameters.reviewer_model}}"
           - name: CODER_FIX_MODEL
             value: "{{inputs.parameters.coder_fix_model}}"
+          - name: WORKFLOWS_VERSION
+            value: "{{inputs.parameters.workflows-version}}"
+          - name: PLANNER_MAX_TURNS
+            value: "{{inputs.parameters.planner_max_turns}}"
+          - name: CODER_MAX_TURNS
+            value: "{{inputs.parameters.coder_max_turns}}"
+          - name: REVIEWER_MAX_TURNS
+            value: "{{inputs.parameters.reviewer_max_turns}}"
+          - name: CODER_FIX_MAX_TURNS
+            value: "{{inputs.parameters.coder_fix_max_turns}}"
         volumeMounts:
           - name: foreman-scripts
             mountPath: /scripts
