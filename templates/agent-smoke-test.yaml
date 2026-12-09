@@ -13,8 +13,6 @@ spec:
     secondsAfterCompletion: 3600
   arguments:
     parameters:
-      # Registry host only, e.g. myregistry.azurecr.io. No default on purpose.
-      - name: acr
       - name: model
         # Vercel AI Gateway model ID
         value: openai/gpt-5.2-codex
@@ -47,7 +45,7 @@ spec:
                   expirationSeconds: 600
                   path: token
       container:
-        image: "{{workflow.parameters.acr}}/agent-base:latest"
+        image: agent-base:apply-time
         # Argo's command replaces the image ENTRYPOINT, so call the entrypoint
         # explicitly. It maps /mnt/agent-secrets/* to environment variables.
         command: [/usr/local/bin/agent-entrypoint]

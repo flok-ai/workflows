@@ -1,39 +1,56 @@
 # [flok](https://github.com/flok-ai) workflows
 
+## Deploying workflow templates
+
+> [!IMPORTANT]
+> Deploy [platform-services#110](https://github.com/flok-ai/platform-services/issues/110) before applying this bundle. The older create-run API rejects the new foreman fields.
+
+Use an Azure CLI login with read access to ACR. Install `kubectl`, `argo`, and Mike Farah `yq` v4 for rendering and applying.
+
+```sh
+export ACR='myregistry.azurecr.io'
+make resolve-versions
+make update-workflow
+```
+
+`make resolve-versions` prints the workflows version from `git describe --tags --always --dirty` and each agent step's image, tag, and ACR digest. It fails if an agent step lacks a configured image or if ACR cannot resolve a tag. It makes no cluster changes.
+
+`make update-workflow` renders the workflow templates, recipes, TypeScript scripts and Goose provider configuration. It stamps the foreman's workflow type and workflows version, sets each agent step's image to `<acr>/<image>@<digest>`, and sets its `flok-ai.com/agent-image` annotation to `<image>:<tag>`. The update verifies the stamps before linting and applying the bundle.
+
+> [!IMPORTANT]
+> Agent-images Git release tags use a `v` prefix, as in `v0.4.0`. ACR image tags use the bare version, as in `agent-base:0.4.0`. Use the ACR tag in [`agent-images.versions.yaml`](agent-images.versions.yaml).
+
+Each agent step has an entry under `steps`, including `smoke-test`. An empty entry (`{}`) inherits both `image` and `tag` from `defaults`. Set either field on a step to override it. The four initial-release keys match `stepModels`. This file is maintained in the workflows repository and consumed at apply time.
+
+To bump the image, update the default or step-specific tag in a PR. Verify it with `make resolve-versions` and apply from merged `main`. After both deployments, submit one run and check that the viewer shows the workflows version, turn caps, declared image, and an image ID whose digest matches the resolved digest.
+
 ## Templates
 
 ### `agent-smoke-test`
 
 [`templates/agent-smoke-test.yaml`](templates/agent-smoke-test.yaml) runs the `agent-base` image as ServiceAccount `planner`. Its secrets are mounted from Key Vault through the `planner-secrets` SecretProviderClass. It executes the image's `smoke-test` recipe with goose against the real model, to check that the image, Argo, workload identity, Key Vault and the AI gateway work together.
 
-Apply the template:
-
-```sh
-argo lint templates/agent-smoke-test.yaml
-kubectl apply -n agents -f templates/agent-smoke-test.yaml
-```
+The [workflow bundle](#deploying-workflow-templates) applies the smoke test template.
 
 Start a run:
 
 ```sh
 argo submit --from workflowtemplate/agent-smoke-test -n agents \
-  -p acr=<registry>.azurecr.io \
   -p model=openai/gpt-5.2-codex \
   --watch --log
 ```
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `acr` | none, required | Registry host, e.g. `myregistry.azurecr.io` |
 | `model` | `openai/gpt-5.2-codex` | Vercel AI Gateway model ID passed as `GOOSE_MODEL` |
 
 The run succeeds when the step log shows the model's report of the smoke test output. Secrets are never passed as parameters: the image entrypoint reads them from `/mnt/agent-secrets`.
 
 ### `foreman`
 
-[`templates/foreman.yaml`](templates/foreman.yaml) registers the run with one `POST /api/runs`. It sends the workflow type, hard-coded in each template's foreman step (`workflow-type: initial-release`), the repository, the issue number and a model for each step. Initial release registers all four agent models as a run summary. Platform-services uses each pod’s model annotation for cost calculations. The script logs the returned run ID and exposes it as the `run-id` output parameter.
+[`templates/foreman.yaml`](templates/foreman.yaml) registers the run with one `POST /api/runs`. It sends the stamped workflow type and workflows version, the repository and issue number, and the model and turn cap for each of the four agent steps. Platform-services uses each pod’s model annotation for cost calculations. The script logs the returned run ID and exposes it as the `run-id` output parameter.
 
-Callers pass `workflow-type`, `repository`, `issue`, `planner_model`, `coder_model`, `reviewer_model` and `coder_fix_model` to `templateRef: {name: foreman, template: foreman}`. The template-level identity, mount and deadline travel with the reference. Node 24 runs [`scripts/foreman.ts`](scripts/foreman.ts) from a ConfigMap with native type stripping and no runtime npm dependencies.
+The rendered caller passes `workflow-type` and `workflows-version` as literals to `templateRef: {name: foreman, template: foreman}`. The repository, issue, models and turn caps come from workflow parameters. The template-level identity, mount and deadline travel with the reference. Node 24 runs [`scripts/foreman.ts`](scripts/foreman.ts) from a ConfigMap with native type stripping and no runtime npm dependencies.
 
 #### Platform-services credentials
 
@@ -57,10 +74,9 @@ flowchart LR
   outcome --> reporter["run-reporter onExit"]
 ```
 
-Run from this repository root. Both targets accept `template=<name>` and default to `initial-release`. `make update-workflow` renders, lints, and applies the configured Kustomize bundle for that template. The `initial-release` bundle includes the `foreman` and `run-reporter` templates, all four recipes, their TypeScript scripts and the custom Goose provider. `make submit-workflow` starts a run from the named WorkflowTemplate in the `agents` namespace. Set `ACR` in your environment to your registry host with `export ACR='your-registry.azurecr.io'`, replacing the example host with yours.
+Run from this repository root. After applying the [workflow bundle](#deploying-workflow-templates), start a run with `make submit-workflow`. The `template` variable defaults to `initial-release`.
 
 ```sh
-make update-workflow
 make submit-workflow REPOSITORY=julie-ng/aks-architect-ai ISSUE='<real-issue-number>'
 ```
 
@@ -68,7 +84,6 @@ make submit-workflow REPOSITORY=julie-ng/aks-architect-ai ISSUE='<real-issue-num
 | --- | --- | --- |
 | `repository` | required | GitHub `owner/name`; target branch is `main` |
 | `issue` | required | Positive issue number in that repository |
-| `acr` | required | Registry host, as in the smoke template; runs `agent-base:latest` |
 | `planner_model` | `openai/gpt-5.2-codex` | Planner model. Set with `PLANNER_MODEL` in Make. |
 | `coder_model` | `openai/gpt-5.2-codex` | Coder model. Set with `CODER_MODEL` in Make. |
 | `reviewer_model` | `openai/gpt-5.2-codex` | Reviewer model. Set with `REVIEWER_MODEL` in Make. |

@@ -1,0 +1,10 @@
+load("agent-images.versions.yaml") as $config |
+select(.kind == "WorkflowTemplate") | .spec.templates[] |
+select(.container.command[0] == "/usr/local/bin/agent-entrypoint" or .container.image == "agent-base:apply-time") |
+.name as $step | $config.steps[$step] as $entry |
+[
+  $step,
+  ($config.steps | has($step)),
+  ($entry.image // $config.defaults.image // ""),
+  ($entry.tag // $config.defaults.tag // "")
+] | join("|")

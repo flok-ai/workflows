@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Pin each agent step's image in `agent-images.versions.yaml`, resolve its digest in ACR at apply time, and record workflow version and agent turn caps on each run ([#47](https://github.com/flok-ai/workflows/issues/47)). Set ACR for `make resolve-versions` and `make update-workflow`. Deploy [platform-services#110](https://github.com/flok-ai/platform-services/issues/110) first.
+
 ### Added
 
 - Report Goose stop signals for exhausted credits, turn limits, context limits, and authentication failures ([#45](https://github.com/flok-ai/workflows/issues/45)). Requires [platform-services#81](https://github.com/flok-ai/platform-services/issues/81) to be deployed first.
