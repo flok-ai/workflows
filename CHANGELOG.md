@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Report Goose stop signals for exhausted credits, turn limits, context limits, and authentication failures ([#45](https://github.com/flok-ai/workflows/issues/45)). Requires [platform-services#81](https://github.com/flok-ai/platform-services/issues/81) to be deployed first.
+
 ## [0.3.0] - 2026-12-08
 
 `initial-release` now reviews the pull request it opens, runs one fix round when the reviewer requests changes, and reports step and workflow outcomes to platform-services.

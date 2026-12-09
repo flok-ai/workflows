@@ -51,12 +51,38 @@ async function uploadTranscript(transcript: Buffer, timeout: number) {
   }
 }
 
+function detectStopSignal(conversation: unknown) {
+  const content = Array.isArray(conversation) ? conversation.at(-1)?.content : null;
+  if (!Array.isArray(content)) {
+    return null;
+  }
+
+  for (const block of content) {
+    if (block?.type === 'systemNotification' && block.notificationType === 'creditsExhausted') {
+      return 'credits_exhausted';
+    }
+    if (block?.type === 'error') {
+      switch (block.kind) {
+        case 'resourceExhausted':
+          return 'turn_limit_reached';
+        case 'contextLengthExceeded':
+          return 'context_exceeded';
+        case 'authentication':
+          return 'auth_failed';
+      }
+    }
+  }
+
+  return null;
+}
+
 export async function reportStep(startedAt: string, exitCode: number) {
   const finishedAt = new Date().toISOString();
   // Five operations at 4s each fit Argo's default 30s termination grace period.
   const timeout = exitCode === 143 ? 4000 : 60_000;
   let transcript: Buffer | undefined;
   let usage = null;
+  let stopSignal = null;
   try {
     execFileSync('goose', [
       'session',
@@ -73,13 +99,15 @@ export async function reportStep(startedAt: string, exitCode: number) {
       killSignal: 'SIGKILL',
     });
     const exported = await readFile(transcriptPath);
-    const tokens = JSON.parse(exported.toString('utf8')).accumulated_usage;
+    const session = JSON.parse(exported.toString('utf8'));
+    const tokens = session.accumulated_usage;
     usage = {
       inputTokens: tokens?.input_tokens ?? null,
       outputTokens: tokens?.output_tokens ?? null,
       cacheReadInputTokens: tokens?.cache_read_input_tokens ?? null,
       cacheWriteInputTokens: tokens?.cache_write_input_tokens ?? null,
     };
+    stopSignal = detectStopSignal(session.conversation);
     transcript = exported;
   } catch {
     console.log('Transcript export failed');
@@ -100,6 +128,7 @@ export async function reportStep(startedAt: string, exitCode: number) {
       finishedAt,
       exitCode,
       usage,
+      stopSignal,
     }, timeout);
     if (response.status === 200 || response.status === 409) {
       console.log('Step report recorded');
