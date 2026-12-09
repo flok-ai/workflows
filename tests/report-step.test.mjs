@@ -10,7 +10,7 @@ const transcript = Buffer.from('{"accumulated_usage":{"input_tokens":4,"output_t
 const sasUrl = 'https://example.test/transcript?secret=fake';
 const api = 'http://platform-services.platform.svc.cluster.local/api';
 
-function mockReport(t, { failedExport = false, request }) {
+function mockReport(t, { failedExport = false, exported = transcript, request }) {
   let tokenReads = 0;
   const goose = t.mock.method(childProcess, 'execFileSync', () => {
     if (failedExport) {
@@ -19,7 +19,7 @@ function mockReport(t, { failedExport = false, request }) {
   });
   t.mock.method(fs, 'readFile', async (path) => {
     if (path === '/workspace/transcript.json') {
-      return transcript;
+      return exported;
     }
     assert.equal(path, '/var/run/secrets/platform-services/token');
     return 'token-' + ++tokenReads;
@@ -104,6 +104,7 @@ for (const [exitCode, timeoutMs] of [[0, 60_000], [143, 4000]]) {
         cacheReadInputTokens: null,
         cacheWriteInputTokens: 0,
       },
+      stopSignal: null,
     });
   });
 }
@@ -119,11 +120,85 @@ test('failed export skips upload and sends null usage, accepting a 409', async (
   const [url, options] = fetch.mock.calls[0].arguments;
   assert.equal(url, api + '/steps/report');
   assert.equal(JSON.parse(options.body).usage, null);
+  assert.equal(JSON.parse(options.body).stopSignal, null);
   assert.equal(JSON.parse(options.body).exitCode, 78);
   assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args[0]), [
     'Transcript export failed',
     'Step report recorded',
   ]);
+});
+
+const creditsNotification = {
+  type: 'systemNotification',
+  notificationType: 'creditsExhausted',
+};
+const turnLimitError = {
+  type: 'error',
+  kind: 'resourceExhausted',
+};
+
+const stopCases = [
+  // Minimal transcript fixtures based on the reviewer and planner runs in #45.
+  ['reviewer credits exhaustion', 2, [{ content: [creditsNotification] }], 'credits_exhausted'],
+  ['planner turn limit', 1, [{ content: [turnLimitError] }], 'turn_limit_reached'],
+  ['context limit', 1, [{ content: [{
+    type: 'error',
+    kind: 'contextLengthExceeded',
+  }] }], 'context_exceeded'],
+  ['authentication', 1, [{ content: [{
+    type: 'error',
+    kind: 'authentication',
+  }] }], 'auth_failed'],
+  ['generic error', 1, [{ content: [{
+    type: 'error',
+    kind: 'other',
+    message: "I've reached the maximum number of actions",
+  }] }], null],
+  ['empty conversation', 1, [], null],
+  ['missing conversation', 1, undefined, null],
+  ['signal in an earlier message', 1, [
+    { content: [creditsNotification] },
+    { content: [{ type: 'text' }] },
+  ], null],
+  ['signal after a text block on exit 0', 0, [
+    { content: [{ type: 'text' }, turnLimitError] },
+  ], 'turn_limit_reached'],
+];
+
+for (const [label, exitCode, conversation, expected] of stopCases) {
+  test('reports the stop signal for ' + label, async (t) => {
+    const exported = Buffer.from(JSON.stringify({
+      conversation,
+      accumulated_usage: { input_tokens: 4 },
+    }));
+    const { fetch } = mockReport(t, {
+      exported,
+      request: async (url) => new Response(null, { status: url.endsWith('/steps/report') ? 200 : 500 }),
+    });
+    await reportStep(startedAt, exitCode);
+
+    const [url, options] = fetch.mock.calls.at(-1).arguments;
+    assert.equal(url, api + '/steps/report');
+    const body = JSON.parse(options.body);
+    assert.equal(body.exitCode, exitCode);
+    assert.equal(body.stopSignal, expected);
+    assert.equal(body.usage.inputTokens, 4);
+  });
+}
+
+test('malformed transcript JSON still sends a step report', async (t) => {
+  const { fetch } = mockReport(t, {
+    exported: Buffer.from('{'),
+    request: async () => new Response(null, { status: 200 }),
+  });
+  await reportStep(startedAt, 1);
+
+  assert.equal(fetch.mock.callCount(), 1);
+  const [url, options] = fetch.mock.calls[0].arguments;
+  assert.equal(url, api + '/steps/report');
+  const body = JSON.parse(options.body);
+  assert.equal(body.usage, null);
+  assert.equal(body.stopSignal, null);
 });
 
 test('network failures in upload and report resolve without leaking request details', async (t) => {
