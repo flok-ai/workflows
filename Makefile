@@ -10,30 +10,43 @@ template ?= initial-release
 
 bundle_initial-release := .
 
-.PHONY: help update-workflow submit-workflow
+export ACR
+
+.PHONY: help resolve-versions update-workflow submit-workflow
 
 help:
 	@printf '%s\n' \
-	  'make update-workflow [template=name]    Render, lint, and apply the template bundle' \
+	  'make resolve-versions                  Print the workflows version, agent image tag, and ACR digest' \
+	  'make update-workflow [template=name]    Resolve versions, render, lint, and apply the template bundle' \
 	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [template=name]' \
 	  '                                      Submit and watch a workflow run' \
 	  'Turn limit overrides: PLANNER_MAX_TURNS, CODER_MAX_TURNS, REVIEWER_MAX_TURNS, CODER_FIX_MAX_TURNS' \
 	  'template defaults to initial-release. Updates support the initial-release bundle.' \
-	  'Set ACR to your registry host ending in .azurecr.io. Each model defaults to openai/gpt-5.2-codex.'
+	  'Set ACR to your registry host ending in .azurecr.io for resolve-versions and update-workflow.' \
+	  'Each model defaults to openai/gpt-5.2-codex.'
+
+resolve-versions:
+	@sh scripts/resolve-versions.sh "$$ACR"
 
 update-workflow:
 	$(if $(bundle_$(template)),,$(error No Kustomize bundle configured for template '$(template)'))
-	mkdir -p tmp-manifests && kubectl kustomize '$(bundle_$(template))' > tmp-manifests/$(template)-manifests.yaml
+	@versions=$$(sh scripts/resolve-versions.sh "$$ACR") && \
+	  mkdir -p tmp-manifests && \
+	  raw=$$(mktemp tmp-manifests/unstamped.XXXXXX) && \
+	  trap 'rm -f "$$raw"' EXIT && \
+	  kubectl kustomize '$(bundle_$(template))' > "$$raw" && \
+	  printf '%s\n' "$$versions" | { \
+	    read -r workflows_version tag digest && \
+	    WORKFLOWS_VERSION="$$workflows_version" AGENT_IMAGE="agent-base:$$tag" IMAGE_DIGEST="$$digest" \
+	      yq --from-file scripts/stamp-workflows.yq "$$raw" > tmp-manifests/$(template)-manifests.yaml; \
+	  }
 	argo lint --offline tmp-manifests/$(template)-manifests.yaml
 	kubectl apply -f tmp-manifests/$(template)-manifests.yaml
 
 submit-workflow:
 	$(if $(strip $(REPOSITORY)),,$(error REPOSITORY is required))
 	$(if $(strip $(ISSUE)),,$(error ISSUE is required))
-	$(if $(strip $(ACR)),,$(error ACR is required))
-	$(if $(filter-out .azurecr.io,$(filter %.azurecr.io,$(ACR))),,$(error ACR must be a registry host ending in .azurecr.io))
 	argo submit --from 'workflowtemplate/$(template)' -n agents \
-	  -p acr='$(ACR)' \
 	  -p repository='$(REPOSITORY)' \
 	  -p issue='$(ISSUE)' \
 	  -p planner_model='$(PLANNER_MODEL)' \

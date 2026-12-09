@@ -1,0 +1,12 @@
+. as $workflow |
+(select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("steps")) |
+  .steps[][] | select(has("templateRef")) | select(.templateRef.name == "foreman") |
+  .arguments.parameters) |= (
+  (.[] | select(.name == "workflow-type")).value = $workflow.metadata.name |
+  (.[] | select(.name == "workflows-version")).value = strenv(WORKFLOWS_VERSION)
+) |
+(select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("container")) |
+  select(.container.image == "agent-base:apply-time")) |= (
+  .container.image = strenv(ACR) + "/" + strenv(AGENT_IMAGE) + "@" + strenv(IMAGE_DIGEST) |
+  .metadata.annotations."flok-ai.com/agent-image" = strenv(AGENT_IMAGE)
+)

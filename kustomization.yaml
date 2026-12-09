@@ -5,6 +5,7 @@ resources:
   - templates/foreman.yaml
   - templates/run-reporter.yaml
   - templates/initial-release.yaml
+  - templates/agent-smoke-test.yaml
 configMapGenerator:
   - name: foreman-scripts
     files:
