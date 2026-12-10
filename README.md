@@ -107,13 +107,25 @@ Live validation is pending. With a low gateway spend limit, run `initial-release
 
 #### Agent execution
 
-All agent containers run Goose through the image entrypoint and `sh -c`, starting in `/workspace`, so Goose and tool output reach the step logs. After Goose exits successfully, the shell requires the step’s result file and checks the reviewer’s verdict against the two allowed values. The recipes contain the commands for cloning and artifact transfer.
+All agent containers run Goose through the image entrypoint and `sh -c`, starting in `/workspace`, so Goose and tool output reach the step logs. After Goose exits successfully, the shell requires the step’s result file and checks the reviewer’s verdict against the two allowed values. The planner and coder recipes contain the commands for cloning and artifact transfer where needed.
 
 [`recipes/planner.yaml`](recipes/planner.yaml) clones the repository, reads the issue and applicable instructions, and writes `/workspace/plan.md` outside the checkout without changes or commits. It registers `plan`, uploads it to the returned SAS URL using `curl`, and reports its size and SHA-256. It must confirm the API response has state `uploaded` before creating `/workspace/.plan-uploaded` as the final command of its upload block.
 
 [`recipes/coder.yaml`](recipes/coder.yaml) downloads and verifies the plan before cloning. It selects exactly one uploaded plan from the artifact list, gets its download SAS, and checks downloaded size/SHA-256 against that metadata. It then clones the repository, creates `agent/<issue>-<short-name>` from `main`, implements, runs repository checks, signs commits, pushes, and creates a PR linking the issue. It confirms the PR with `gh pr view` and writes its URL to `/workspace/.pr-url` for the reviewer and fix steps; the human reviews the changes, checks and GitHub **Verified** status. These markers guard against failed or aborted runs, including Goose exiting zero after an AI gateway 401 (observed in `initial-release-wdwq9`). The model writes them, so they do not prove the model has not faked completion; the coder’s plan integrity check and human PR review cover that. A failed run can leave a remote branch or PR; inspect it before submitting again.
 
-[`recipes/reviewer.yaml`](recipes/reviewer.yaml) downloads and verifies the plan before reading the issue and PR diff. It posts one comment review with findings and a verdict, then writes `approve` or `changes_requested` to `/workspace/.review-verdict`. The App opened the PR, so the workflow uses this result file to decide whether a fix is required.
+The reviewer step downloads and verifies the plan, fetches the issue with comments and fetches the PR diff before launching Goose. [`recipes/reviewer.yaml`](recipes/reviewer.yaml) reads and writes these files in `/workspace`.
+
+| File | Direction | Format |
+| --- | --- | --- |
+| `plan.md` | Input | Plan Markdown, verified against the uploaded artifact's size and SHA-256 by the workflow shell. |
+| `issue.json` | Input | JSON from `gh issue view --json number,title,body,comments,url`, including a `comments` array. |
+| `pr.diff` | Input | Unified diff from `gh pr diff`. It can be empty. |
+| `review.md` | Output | Review Markdown ending with `Verdict: approve` or `Verdict: changes_requested` on its own line. |
+| `.review-verdict` | Output | Exactly `approve` or `changes_requested`, with no trailing newline. |
+
+The workflow shell posts one GitHub comment review using `review.md` after Goose succeeds and the output files pass its checks. Argo uses `.review-verdict` to decide whether to run coder-fix. For local evaluations, populate the input files, set the gateway credentials and provider configuration, and run `goose run --recipe /recipes/reviewer.yaml` in the agent-base image from `/workspace`. The recipe needs only the local inputs and model access.
+
+[Workflows#36](https://github.com/flok-ai/workflows/issues/36) defines the future `/workspace/review.json` output with a verdict and per-criterion judgments. It will accompany the two existing outputs once review artifact storage is available.
 
 [`recipes/coder-fix.yaml`](recipes/coder-fix.yaml) runs only for `changes_requested`. It downloads and verifies the plan, checks out the same PR, addresses in-scope findings, pushes signed commits to the existing branch, and replies on the PR. Its result file `/workspace/.fix-pushed` contains the pushed commit SHA. The pod uses the coder ServiceAccount and its own model, with its own projected tokens and step record.
 
@@ -196,6 +208,7 @@ ESLint checks code style; Argo lint and rendering check manifest structure only.
 | 2026-11-29 | #20: The shared GitHub App posts a comment review and returns its verdict in a file. One coder-fix pod runs for `changes_requested` with its own credential and step record. Planner, coder and reviewer have separate model parameters, and the fix pod uses the coder model. The existing time limits stay in place, with reviewer and coder-fix inheriting the planner and coder limits respectively. |
 | 2026-11-30 | #21: Report from the agent pod after the result check and on `TERM`, so platform-services receives the outcome and usage while the shell preserves the exit code. Use the pod annotation for cost and retain Foreman’s model summary. |
 | 2026-11-30 | #22: Use a trusted Argo exit handler for the run outcome, so reporting can run after an agent failure or deadline. The coder publishes its PR URL as a global output, and the reporter uses null when planning or coding stops before producing it. |
+| 2026-12-10 | #42: Move reviewer input fetching and comment posting into the workflow shell so the production recipe can be evaluated on frozen files. Offline checks cover the shell flow with mocked commands. A live cluster run and a local agent-base model run remain unverified. |
 
 ## License
 
