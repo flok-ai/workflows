@@ -113,7 +113,7 @@ All agent containers run Goose through the image entrypoint and `sh -c`, startin
 
 [`recipes/coder.yaml`](recipes/coder.yaml) downloads and verifies the plan before cloning. It selects exactly one uploaded plan from the artifact list, gets its download SAS, and checks downloaded size/SHA-256 against that metadata. It then clones the repository, creates `agent/<issue>-<short-name>` from `main`, implements, runs repository checks, signs commits, pushes, and creates a PR linking the issue. It confirms the PR with `gh pr view` and writes its URL to `/workspace/.pr-url` for the reviewer and fix steps; the human reviews the changes, checks and GitHub **Verified** status. These markers guard against failed or aborted runs, including Goose exiting zero after an AI gateway 401 (observed in `initial-release-wdwq9`). The model writes them, so they do not prove the model has not faked completion; the coder’s plan integrity check and human PR review cover that. A failed run can leave a remote branch or PR; inspect it before submitting again.
 
-The reviewer step downloads and verifies the plan, fetches the issue with comments and fetches the PR diff before launching Goose. [`recipes/reviewer.yaml`](recipes/reviewer.yaml) reads and writes these files in `/workspace`.
+The reviewer step runs [`scripts/reviewer.sh`](scripts/reviewer.sh) from the agent-scripts ConfigMap. It downloads and verifies the plan, fetches the issue with comments and fetches the PR diff before launching Goose. [`recipes/reviewer.yaml`](recipes/reviewer.yaml) reads and writes these files in `/workspace`.
 
 | File | Direction | Format |
 | --- | --- | --- |
