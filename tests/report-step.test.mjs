@@ -10,14 +10,26 @@ const transcript = Buffer.from('{"accumulated_usage":{"input_tokens":4,"output_t
 const sasUrl = 'https://example.test/transcript?secret=fake';
 const api = 'http://platform-services.platform.svc.cluster.local/api';
 
-function mockReport(t, { failedExport = false, exported = transcript, request }) {
+function mockReport(t, { failedExport = false, exported = transcript, summary, branch, request }) {
   let tokenReads = 0;
-  const goose = t.mock.method(childProcess, 'execFileSync', () => {
+  const goose = t.mock.method(childProcess, 'execFileSync', (command) => {
+    if (command === 'git') {
+      if (branch === undefined) {
+        throw new Error('No checkout');
+      }
+      return branch;
+    }
     if (failedExport) {
       throw new Error(sasUrl);
     }
   });
   t.mock.method(fs, 'readFile', async (path) => {
+    if (path === '/workspace/summary.md') {
+      if (summary === undefined) {
+        throw new Error('No summary');
+      }
+      return summary;
+    }
     if (path === '/workspace/transcript.json') {
       return exported;
     }
@@ -105,6 +117,7 @@ for (const [exitCode, timeoutMs] of [[0, 60_000], [143, 4000]]) {
         cacheWriteInputTokens: 0,
       },
       stopSignal: null,
+      summary: null,
     });
   });
 }
@@ -216,4 +229,76 @@ test('network failures in upload and report resolve without leaking request deta
     'Transcript upload failed',
     'Step report failed',
   ]);
+});
+
+for (const [label, summary, expected] of [
+  ['normal summary', 'What happened: implemented the change.\nUnclear or unresolved: none', 'What happened: implemented the change.\nUnclear or unresolved: none'],
+  ['overlong summary', 'x'.repeat(2000), 'x'.repeat(1500)],
+  ['empty summary', ' \n', null],
+  ['missing summary', undefined, null],
+]) {
+  test('reports ' + label + ' even when the agent fails', async (t) => {
+    const { fetch } = mockReport(t, {
+      failedExport: true,
+      summary,
+      request: async () => new Response(null, { status: 200 }),
+    });
+    await reportStep(startedAt, 1);
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(body.summary, expected);
+    assert.equal(body.exitCode, 1);
+    assert.equal(Object.hasOwn(body, 'branch'), false);
+  });
+}
+
+for (const [label, branch, expected] of [
+  ['pushed branch', 'agent/53-step-summaries\n', 'agent/53-step-summaries'],
+  ['detached HEAD', '\n', null],
+  ['missing checkout', undefined, null],
+]) {
+  test('coder reports ' + label + ' after failure before a PR', async (t) => {
+    const { fetch, goose } = mockReport(t, {
+      failedExport: true,
+      branch,
+      request: async () => new Response(null, { status: 200 }),
+    });
+    await reportStep(startedAt, 1, 'coder');
+    const [command, args, options] = goose.mock.calls[0].arguments;
+    assert.equal(command, 'git');
+    assert.deepEqual(args, ['branch', '--show-current']);
+    assert.equal(options.cwd, '/workspace/repository');
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(body.branch, expected);
+    assert.equal(body.exitCode, 1);
+  });
+}
+
+for (const role of ['planner', 'reviewer', 'coder-fix']) {
+  test(role + ' sends its summary without a coder-only branch field', async (t) => {
+    const { fetch, goose } = mockReport(t, {
+      failedExport: true,
+      summary: 'Unclear or unresolved: verification pending',
+      branch: 'main',
+      request: async () => new Response(null, { status: 200 }),
+    });
+    await reportStep(startedAt, 0, role);
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(body.summary, 'Unclear or unresolved: verification pending');
+    assert.equal(Object.hasOwn(body, 'branch'), false);
+    assert.equal(goose.mock.calls.some(({ arguments: args }) => args[0] === 'git'), false);
+  });
+}
+
+test('coder TERM report retains summary and branch', async (t) => {
+  const { fetch } = mockReport(t, {
+    failedExport: true,
+    summary: 'Unclear or unresolved: tests interrupted',
+    branch: 'agent/53-step-summaries\n',
+    request: async () => new Response(null, { status: 200 }),
+  });
+  await reportStep(startedAt, 143, 'coder');
+  const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+  assert.equal(body.summary, 'Unclear or unresolved: tests interrupted');
+  assert.equal(body.branch, 'agent/53-step-summaries');
+  assert.equal(body.exitCode, 143);
 });

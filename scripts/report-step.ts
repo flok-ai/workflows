@@ -76,10 +76,34 @@ function detectStopSignal(conversation: unknown) {
   return null;
 }
 
-export async function reportStep(startedAt: string, exitCode: number) {
+export async function reportStep(startedAt: string, exitCode: number, role?: string) {
   const finishedAt = new Date().toISOString();
-  // Five operations at 4s each fit Argo's default 30s termination grace period.
+  // Five operations at 4s each plus a 1s Git read fit the 30s termination grace period.
   const timeout = exitCode === 143 ? 4000 : 60_000;
+  let summary = null;
+  try {
+    summary = (await readFile('/workspace/summary.md', 'utf8')).trim().slice(0, 1500) || null;
+  } catch {
+    // Summary output is optional, including on early failures.
+  }
+  let branch = null;
+  if (role === 'coder') {
+    try {
+      branch = execFileSync('git', ['branch', '--show-current'], {
+        cwd: '/workspace/repository',
+        encoding: 'utf8',
+        stdio: [
+          'ignore',
+          'pipe',
+          'ignore',
+        ],
+        timeout: 1000,
+        killSignal: 'SIGKILL',
+      }).trim() || null;
+    } catch {
+      // A failure before cloning or a detached HEAD has no branch to report.
+    }
+  }
   let transcript: Buffer | undefined;
   let usage = null;
   let stopSignal = null;
@@ -129,6 +153,8 @@ export async function reportStep(startedAt: string, exitCode: number) {
       exitCode,
       usage,
       stopSignal,
+      summary,
+      ...(role === 'coder' ? { branch } : {}),
     }, timeout);
     if (response.status === 200 || response.status === 409) {
       console.log('Step report recorded');
@@ -141,5 +167,5 @@ export async function reportStep(startedAt: string, exitCode: number) {
 }
 
 if (import.meta.main) {
-  await reportStep(process.argv[2], Number(process.argv[3]));
+  await reportStep(process.argv[2], Number(process.argv[3]), process.argv[4]);
 }

@@ -313,10 +313,10 @@ spec:
           - -c
           - |
             started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
+            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143 coder; exit 143' TERM
             goose run --name step --recipe /recipes/coder.yaml --max-turns "$STEP_MAX_TURNS" && test -s /workspace/.pr-url
             exit_code=$?
-            node /scripts/report-step.ts "$started_at" "$exit_code"
+            node /scripts/report-step.ts "$started_at" "$exit_code" coder
             exit "$exit_code"
         env:
           - name: GH_TOKEN_BROKER_URL

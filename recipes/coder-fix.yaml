@@ -5,6 +5,19 @@ prompt: |
   Run HEADLESS. No human can answer questions. Report failures honestly; never
   claim success for unfinished work. Start in /workspace.
 
+  Write /workspace/summary.md before finishing, including when stopping for a
+  failure or blocker. Update it as uncertainty or difficulties emerge so an
+  interrupted run can still leave useful context. This Markdown summary helps
+  a reader decide whether to open the transcript; it does not replace it.
+  Use at most 1,500 characters total. Lead with uncertainty and difficulty
+  rather than a plain account of events. Use this four-part outline, writing
+  "none" for an empty section rather than padding it:
+
+  What happened: 1–2 sentences.
+  Unclear or unresolved: what you could not settle or verify.
+  Challenges or surprises: what was harder than expected, and why.
+  Check next: where in the transcript a reader should look.
+
   1. Download and verify the plan before cloning or exploring. Execute this
      entire block in ONE bash shell call. Keep response bodies and SAS URLs
      inside that shell, out of tool output. Do not substitute literal credentials into the command text:
