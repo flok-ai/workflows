@@ -122,6 +122,7 @@ The reviewer step runs [`scripts/reviewer.sh`](scripts/reviewer.sh) from the age
 | `pr.diff` | Input | Unified diff from `gh pr diff`. It can be empty. |
 | `review.md` | Output | Review Markdown ending with `Verdict: approve` or `Verdict: changes_requested` on its own line. |
 | `.review-verdict` | Output | Exactly `approve` or `changes_requested`, with no trailing newline. |
+| `summary.md` | Output | Four-part Markdown step summary, at most 1,500 characters. Missing or empty summaries are reported as null. |
 
 The workflow shell posts one GitHub comment review using `review.md` after Goose succeeds and the output files pass its checks. Argo uses `.review-verdict` to decide whether to run coder-fix. For local evaluations, populate the input files, set the gateway credentials and provider configuration, and run `goose run --recipe /recipes/reviewer.yaml` in the agent-base image from `/workspace`. The recipe needs only the local inputs and model access.
 
