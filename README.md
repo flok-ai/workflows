@@ -122,6 +122,7 @@ The reviewer step runs [`scripts/reviewer.sh`](scripts/reviewer.sh) from the age
 | `pr.diff` | Input | Unified diff from `gh pr diff`. It can be empty. |
 | `review.md` | Output | Review Markdown ending with `Verdict: approve` or `Verdict: changes_requested` on its own line. |
 | `.review-verdict` | Output | Exactly `approve` or `changes_requested`, with no trailing newline. |
+| `summary.md` | Output | Four-part Markdown step summary, at most 1,500 characters. Missing or empty summaries are reported as null. |
 
 The workflow shell posts one GitHub comment review using `review.md` after Goose succeeds and the output files pass its checks. Argo uses `.review-verdict` to decide whether to run coder-fix. For local evaluations, populate the input files, set the gateway credentials and provider configuration, and run `goose run --recipe /recipes/reviewer.yaml` in the agent-base image from `/workspace`. The recipe needs only the local inputs and model access.
 
@@ -131,7 +132,9 @@ The workflow shell posts one GitHub comment review using `review.md` after Goose
 
 Before Goose starts, the planner checks GitHub for branches with the exact `agent/<issue>-` prefix. A match skips Goose and reports exit code `78`. A failed lookup reports exit code `1`. Before pushing, the coder checks that its branch suffix contains two to four lowercase alphanumeric words joined by hyphens.
 
-Each agent pod sets `flok-ai.com/model` to its configured model and runs one Goose session named `step`. [`scripts/report-step.ts`](scripts/report-step.ts) exports it as JSON, uploads it as a `transcript` artifact, and reports the step’s start and finish times, exit code, token usage, and the Goose stop signal to platform-services. A failed export sends null usage and a null stop signal. An upload failure still allows a report. Each platform-services request reads the projected token again. The script logs short status lines without request or response details, and the shell preserves the step’s exit code.
+Each agent pod sets `flok-ai.com/model` to its configured model and runs one Goose session named `step`. [`scripts/report-step.ts`](scripts/report-step.ts) exports it as JSON, uploads it as a `transcript` artifact, and reports the step’s start and finish times, exit code, token usage, and the Goose stop signal to platform-services. Each recipe (including coder-fix) writes a four-part Markdown summary to `/workspace/summary.md`, capped at 1,500 characters. The reporter trims and caps that file before sending it as `summary`; missing, unreadable or empty summaries become null without failing the step. Only the coder invocation sends `branch`, read after Goose exits with `git branch --show-current` in `/workspace/repository`, including on failure before PR creation. A missing checkout or detached HEAD produces null. Other roles omit `branch` because the API rejects it from non-coder roles. Deploy [platform-services#117](https://github.com/flok-ai/platform-services/issues/117) before using these fields.
+
+A failed export sends null usage and a null stop signal. An upload failure still allows a report. Each platform-services request reads the projected token again. The script logs short status lines without request or response details, and the shell preserves the step’s exit code.
 
 When Argo sends `TERM` at a time limit, the shell trap attempts the same export and report with exit code `143` during the default termination grace period. The termination path allows four seconds per operation to fit the grace period. Other exits allow up to 60 seconds per operation.
 
@@ -149,8 +152,9 @@ Deadlines are 180 seconds for foreman, 300 each for planner and reviewer, 540 ea
 
 Human acceptance on a real test issue (not performed by these offline checks):
 
-1. Confirm the planner reports a successful upload, the coder reports a verified download, and Goose reports a PR URL; inspect that PR and its changes. Confirm every implementation commit shows **Verified** by `julieio-goose`, and the PR links the original issue. Do not merge automatically.
-2. Inspect generated pod identities, projected token audiences, CSI classes and container mounts without reading credential values.
+1. After deploying platform-services#117, confirm each step stores a summary of at most 1,500 characters. Interrupt a step before it writes a summary and confirm a null summary is accepted. Fail a coder after it pushes but before it creates a PR, and confirm the run still stores its branch.
+2. Confirm the planner reports a successful upload, the coder reports a verified download, and Goose reports a PR URL; inspect that PR and its changes. Confirm every implementation commit shows **Verified** by `julieio-goose`, and the PR links the original issue. Do not merge automatically.
+3. Inspect generated pod identities, projected token audiences, CSI classes and container mounts without reading credential values.
 
    ```sh
    WF=<workflow-name>
@@ -192,6 +196,7 @@ ESLint checks code style; Argo lint and rendering check manifest structure only.
 
 | Date | Decision and reasoning |
 | --- | --- |
+| 2026-12-14 | #53: Read optional summary files and coder branch in the existing post-agent reporter, including failure and TERM paths. Give coder-fix the same summary outline because it also reports a step, but omit its branch to respect the coder-only API contract. Capture summaries during work so interrupted agents can leave context; a missing summary remains null. Offline checks cover reporting; stored fields and model compliance require a cluster run after platform-services#117. |
 | 2026-11-11 | Deliver the foreman script through a Kustomize-generated ConfigMap for the initial release, keeping one script source. This is packaging, not an architecture decision. |
 | 2026-11-11 | For the trusted foreman, use dependency-free TypeScript on the shared Node 24 image pin, per human review preference: native fetch and type stripping replace shell, jq, curl and kubectl plumbing. |
 | 2026-11-11 | Remove Argo's mirrored credential mounts with a pod patch and skip Azure token injection into executor containers to keep foreman credentials in main. Checked against 4.1.6 source; generated pod verification remains human-run. |
