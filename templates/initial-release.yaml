@@ -441,20 +441,7 @@ spec:
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
-        # Compare the complete file so only the two exact output values pass.
-        # By convention, 143 means ended by SIGTERM.
-        args:
-          - sh
-          - -c
-          - |
-            started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
-            goose run --name step --recipe /recipes/reviewer.yaml --max-turns "$STEP_MAX_TURNS" &&
-              (printf %s approve | cmp -s /workspace/.review-verdict - ||
-               printf %s changes_requested | cmp -s /workspace/.review-verdict -)
-            exit_code=$?
-            node /scripts/report-step.ts "$started_at" "$exit_code"
-            exit "$exit_code"
+        args: [sh, /scripts/reviewer.sh]
         env:
           - name: GH_TOKEN_BROKER_URL
             value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
