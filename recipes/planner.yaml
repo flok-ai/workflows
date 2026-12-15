@@ -24,7 +24,7 @@ prompt: |
      gh repo clone "$TASK_REPOSITORY" /workspace/repository
      cd /workspace/repository
      git checkout main
-     gh issue view "$TASK_ISSUE" --repo "$TASK_REPOSITORY" --comments
+     gh issue view "$TASK_ISSUE" --repo "$TASK_REPOSITORY" --json number,title,body,comments,url
 
      Read AGENTS.md and applicable linked and nested instructions. Explore the
      relevant code and docs. Write /workspace/plan.md with the issue URL, scope,
