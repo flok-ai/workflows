@@ -25,7 +25,12 @@
 - Use small, atomic Conventional Commits (`type(scope): description`).
 - Before creating or updating a PR, read `.github/pull_request_template.md` and use it to structure the description. Preserve its headings and checklist, fill in each section, and verify the submitted description follows the template.
 - Always create new branches from `origin/main` and target PRs at `main` on the `origin` remote.
-“Creating or updati
+
+### Project board
+
+- When opening or updating a PR that addresses an issue, check whether the issue is on the [project board](https://github.com/orgs/flok-ai/projects/1). Add the issue if it is missing.
+- Set the issue’s Status to In Review when the PR is open and ready for review, or In Progress when the PR is a draft. Apply this when opening the PR and when changing its draft status.
+- Verify the issue’s board membership and Status after the update. If project access is unavailable, report the limitation and continue with permitted work.
 
 ### Responding to review comments
 
