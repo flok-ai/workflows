@@ -27,12 +27,16 @@ function parseFailures(value = '') {
       podName,
       finishedAt,
     } = failure;
-    if (
-      typeof displayName !== 'string' || typeof templateName !== 'string' ||
-      typeof phase !== 'string' || typeof message !== 'string' ||
-      typeof podName !== 'string' ||
-      (finishedAt !== null && (typeof finishedAt !== 'string' || !Number.isFinite(Date.parse(finishedAt))))
-    ) {
+    const fields = [
+      displayName,
+      templateName,
+      phase,
+      message,
+      podName,
+    ];
+    const hasValidTimestamp = finishedAt === null ||
+      (typeof finishedAt === 'string' && Number.isFinite(Date.parse(finishedAt)));
+    if (!fields.every(field => typeof field === 'string') || !hasValidTimestamp) {
       throw new Error('Invalid workflow failure');
     }
     return {

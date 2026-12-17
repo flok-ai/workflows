@@ -51,16 +51,18 @@ export async function fetchGitHubIssue(repository: string, issueNumber: number, 
       Accept: 'application/vnd.github+json',
     },
   }, 'GitHub issue lookup');
-  if (
-    issue?.number !== issueNumber || issue.pull_request ||
-    typeof issue.title !== 'string' || !issue.title.trim() ||
-    (issue.body !== null && typeof issue.body !== 'string')
-  ) {
+  if (issue?.number !== issueNumber || issue.pull_request) {
+    throw new GitHubIssueError('GitHub response did not contain the requested issue');
+  }
+  const { title, body } = issue;
+  const hasTitle = typeof title === 'string' && title.trim().length > 0;
+  const hasValidBody = body === null || typeof body === 'string';
+  if (!hasTitle || !hasValidBody) {
     throw new GitHubIssueError('invalid GitHub issue response');
   }
 
   return {
-    title: issue.title as string,
-    body: (issue.body ?? '') as string,
+    title: title as string,
+    body: (body ?? '') as string,
   };
 }

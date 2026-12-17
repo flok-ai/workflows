@@ -51,6 +51,12 @@ async function uploadTranscript(transcript: Buffer, timeout: number) {
   }
 }
 
+const stopSignalsByError = new Map([
+  ['resourceExhausted', 'turn_limit_reached'],
+  ['contextLengthExceeded', 'context_exceeded'],
+  ['authentication', 'auth_failed'],
+]);
+
 function detectStopSignal(conversation: unknown) {
   const content = Array.isArray(conversation) ? conversation.at(-1)?.content : null;
   if (!Array.isArray(content)) {
@@ -61,15 +67,9 @@ function detectStopSignal(conversation: unknown) {
     if (block?.type === 'systemNotification' && block.notificationType === 'creditsExhausted') {
       return 'credits_exhausted';
     }
-    if (block?.type === 'error') {
-      switch (block.kind) {
-        case 'resourceExhausted':
-          return 'turn_limit_reached';
-        case 'contextLengthExceeded':
-          return 'context_exceeded';
-        case 'authentication':
-          return 'auth_failed';
-      }
+    const signal = block?.type === 'error' ? stopSignalsByError.get(block.kind) : undefined;
+    if (signal) {
+      return signal;
     }
   }
 
