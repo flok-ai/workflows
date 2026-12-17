@@ -200,6 +200,8 @@ git diff --check
 
 Use `npm run lint:fix` to apply style fixes. [`eslint.config.mjs`](eslint.config.mjs) requires braces for every conditional/loop body, one property per line in multi-property objects and TypeScript types, and one element per line in arrays with three or more elements or multiline elements. Short lists stay compact.
 
+For local Qlty checks, run `qlty smells --all --include-tests` and `qlty check --all --no-fix` with the [repository configuration](.qlty/qlty.toml). Run ESLint through `npm run lint` and validate the Argo templates with the offline commands above.
+
 ESLint checks code style; Argo lint and rendering check manifest structure only. The human developer’s cluster run verifies run registration, artifact transfers, credential mounts and the absence of per-role Secrets.
 
 ## Decision log
