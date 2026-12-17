@@ -60,8 +60,8 @@ prompt: |
      - specification: detailed when the issue already states the rules and
        acceptance criteria, partial when some are missing, open when you had to
        decide most of them.
-     - rationale: a string of at most 1000 characters naming the files or areas
-       touched and the main risks.
+     - rationale: a string naming the files or areas
+       touched and the main risks. Keep it to 1000 characters; longer text is cut.
 
      Calibrate against these anchors: fix a typo in a doc is about 5 minutes;
      a small bug fix with a test is about 30; a new endpoint with tests is

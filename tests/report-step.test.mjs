@@ -341,7 +341,7 @@ const invalidAssessments = [
   ['string minutes', { ...validAssessment, estimatedMinutes: '30' }, 'estimatedMinutes is not an integer from 1 to 100000'],
   ['zero minutes', { ...validAssessment, estimatedMinutes: 0 }, 'estimatedMinutes is not an integer from 1 to 100000'],
   ['too many minutes', { ...validAssessment, estimatedMinutes: 100_001 }, 'estimatedMinutes is not an integer from 1 to 100000'],
-  ['rationale over 1000', { ...validAssessment, rationale: 'x'.repeat(1001) }, 'rationale is not a string of at most 1000 characters'],
+  ['non-string rationale', { ...validAssessment, rationale: 42 }, 'rationale is not a string'],
   ['unknown kind', { ...validAssessment, kind: 'chore' }, 'kind is not allowed'],
   ['unknown specification', { ...validAssessment, specification: 'vague' }, 'specification is not allowed'],
   ['array', [validAssessment], 'not a JSON object'],
@@ -382,3 +382,17 @@ for (const role of [undefined, 'coder', 'reviewer', 'coder-fix']) {
     assert.equal(goose.mock.calls.length > 0, true);
   });
 }
+
+test('planner truncates a rationale over 1000 characters and keeps the estimate', async (t) => {
+  const { fetch, log } = mockAssessment(t, JSON.stringify({
+    ...validAssessment,
+    rationale: 'x'.repeat(1500),
+  }));
+  await reportStep(startedAt, 0, 'planner');
+  const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+  assert.deepEqual(body.assessment, {
+    ...validAssessment,
+    rationale: 'x'.repeat(1000),
+  });
+  assert.ok(log.mock.calls.some(({ arguments: args }) => args[0] === 'Assessment rationale truncated to 1000 characters'));
+});

@@ -88,8 +88,11 @@ function parseAssessment(text: string) {
   if (!assessmentSpecifications.includes(raw.specification)) {
     throw new Error('specification is not allowed');
   }
-  if (typeof raw.rationale !== 'string' || raw.rationale.length > 1000) {
-    throw new Error('rationale is not a string of at most 1000 characters');
+  if (typeof raw.rationale !== 'string') {
+    throw new Error('rationale is not a string');
+  }
+  if (raw.rationale.length > 1000) {
+    console.log('Assessment rationale truncated to 1000 characters');
   }
   // Copy only the contract fields; the API rejects unknown ones such as a size.
   return {
@@ -97,7 +100,8 @@ function parseAssessment(text: string) {
     kind: raw.kind,
     estimatedMinutes: raw.estimatedMinutes,
     specification: raw.specification,
-    rationale: raw.rationale,
+    // Models miscount characters, so cut an overlong rationale rather than drop the estimate.
+    rationale: raw.rationale.slice(0, 1000),
   };
 }
 
