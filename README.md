@@ -52,6 +52,16 @@ The run succeeds when the step log shows the model's report of the smoke test ou
 
 The rendered caller passes `workflow-type` and `workflows-version` as literals to `templateRef: {name: foreman, template: foreman}`. The repository, issue, models and turn caps come from workflow parameters. The template-level identity, mount and deadline travel with the reference. Node 24 runs [`scripts/foreman.ts`](scripts/foreman.ts) from a ConfigMap with native type stripping and no runtime npm dependencies.
 
+#### Issue TL;DR
+
+Foreman uses its read-only broker role to fetch the issue title and body from GitHub without comments. It calls [`scripts/tldr.ts`](scripts/tldr.ts) and registers the title with a plain-text summary capped at two sentences and 500 characters. The gateway request exposes no tools and pins Claude Haiku 5.5 inference to the EU. The model and region are configured in the Foreman template. The source hash is SHA-256 over the original title, a newline, and the original body.
+
+Deploy [github-broker#49](https://github.com/flok-ai/github-broker/issues/49), [infrastructure#79](https://github.com/flok-ai/infrastructure/issues/79) and [platform-services#117](https://github.com/flok-ai/platform-services/issues/117) before applying the template. Foreman uses the `token-broker` audience and the `foreman-secrets` CSI class, which supplies the gateway key. The template keeps the credential mounts in `main` and excludes `init` and `wait` from Azure workload identity injection.
+
+A broker or GitHub failure leaves the optional `issue` field absent. A gateway failure preserves the title and sets the three TL;DR fields to null. Foreman logs the reason and continues registration in both cases.
+
+Live verification is pending. On a normal issue, confirm the registered title, TL;DR, model ID and source hash, and verify EU inference in the gateway logs. With the gateway request failing, confirm the same registration still succeeds with null TL;DR fields and the workflow continues. Check the generated Foreman pod for credential placement without reading values.
+
 #### Platform-services credentials
 
 Foreman and each agent pod mount a projected ServiceAccount token at `/var/run/secrets/platform-services/token` with a 600-second expiry and the `platform-services` audience. Kubelet refreshes the projection and callers read it on each platform-services request. Platform-services authenticates the pod, derives its role from the ServiceAccount, and associates it with the Workflow that owns the pod. Foreman registers the run before the agent steps start. See [ADR-017](https://github.com/flok-ai/flok/blob/main/architecture/decisions/017-serviceaccount-caller-authentication.md).
@@ -196,6 +206,7 @@ ESLint checks code style; Argo lint and rendering check manifest structure only.
 
 | Date | Decision and reasoning |
 | --- | --- |
+| 2026-12-17 | #52: Use a tool-free gateway request for issue summaries with the configured Haiku 5.5 model pinned to the EU. Read GitHub over its issue REST endpoint to keep Foreman on the existing dependency-free Node image. Omit unreadable issue context because the platform API accepts an optional object. Preserve the title when only the summary fails. Live routing and pod credential placement remain unverified. |
 | 2026-12-15 | #61: Give all four summary prompts identical headings, bullets and a fixed order so the viewer is easier to scan. Keep the 1,500-character budget and interrupted-step updates; point readers to persistent transcripts or PRs. Live model compliance remains a cluster check. |
 | 2026-12-14 | #53: Read optional summary files and coder branch in the existing post-agent reporter, including failure and TERM paths. Give coder-fix the same summary outline because it also reports a step, but omit its branch to respect the coder-only API contract. Capture summaries during work so interrupted agents can leave context; a missing summary remains null. Offline checks cover reporting; stored fields and model compliance require a cluster run after platform-services#117. |
 | 2026-11-11 | Deliver the foreman script through a Kustomize-generated ConfigMap for the initial release, keeping one script source. This is packaging, not an architecture decision. |

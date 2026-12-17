@@ -10,6 +10,10 @@ configMapGenerator:
   - name: foreman-scripts
     files:
       - scripts/foreman.ts
+      - scripts/foreman-config.ts
+      - scripts/foreman-issue-context.ts
+      - scripts/github-issue.ts
+      - scripts/tldr.ts
   - name: run-reporter-scripts
     files:
       - scripts/run-reporter.ts
