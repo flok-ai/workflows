@@ -3,11 +3,21 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
+import { readForemanConfig } from '../scripts/foreman-config.ts';
 
 const brokerUrl = 'http://broker.test/v1/github-token';
 const githubUrl = 'https://api.github.com/repos/owner/repo/issues/26';
 const gatewayUrl = 'https://ai-gateway.vercel.sh/v1/chat/completions';
 const registrationUrl = 'http://platform-services.platform.svc.cluster.local/api/runs';
+const requiredEnv = {
+  WORKFLOW_TYPE: 'initial-release',
+  TASK_REPOSITORY: 'owner/repo',
+  TASK_ISSUE: '26',
+  PLANNER_MODEL: 'example/planner',
+  CODER_MODEL: 'example/coder',
+  REVIEWER_MODEL: 'example/reviewer',
+  CODER_FIX_MODEL: 'example/coder-fix',
+};
 
 async function assertRegistration(t, extraEnv, expectedFields, responses = {}) {
   const previousEnv = process.env;
@@ -15,13 +25,7 @@ async function assertRegistration(t, extraEnv, expectedFields, responses = {}) {
     process.env = previousEnv;
   });
   process.env = {
-    WORKFLOW_TYPE: 'initial-release',
-    TASK_REPOSITORY: 'owner/repo',
-    TASK_ISSUE: '26',
-    PLANNER_MODEL: 'example/planner',
-    CODER_MODEL: 'example/coder',
-    REVIEWER_MODEL: 'example/reviewer',
-    CODER_FIX_MODEL: 'example/coder-fix',
+    ...requiredEnv,
     ...extraEnv,
   };
   t.mock.method(fs, 'readFile', async () => 'test-token');
@@ -72,6 +76,17 @@ async function assertRegistration(t, extraEnv, expectedFields, responses = {}) {
 
 test('Foreman omits provenance when no values are supplied', async (t) => {
   await assertRegistration(t, {}, {});
+});
+
+test('Foreman config rejects an out-of-range issue number and an invalid turn cap', () => {
+  assert.throws(() => readForemanConfig({
+    ...requiredEnv,
+    TASK_ISSUE: '2147483648',
+  }), { message: 'TASK_ISSUE must be a positive 32-bit integer' });
+  assert.throws(() => readForemanConfig({
+    ...requiredEnv,
+    CODER_MAX_TURNS: '2.5',
+  }), { message: 'coder turn cap must be a positive integer' });
 });
 
 const summaryEnv = {
