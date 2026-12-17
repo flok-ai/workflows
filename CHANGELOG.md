@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Planner step reports a version 2 assessment (estimated minutes, kind, specification and rationale) from `/workspace/assessment.json`. A missing or invalid assessment is logged and omitted without failing the run ([#54](https://github.com/flok-ai/workflows/issues/54)). Requires [platform-services#125](https://github.com/flok-ai/platform-services/issues/125) to be deployed first.
 - Report Goose stop signals for exhausted credits, turn limits, context limits, and authentication failures ([#45](https://github.com/flok-ai/workflows/issues/45)). Requires [platform-services#81](https://github.com/flok-ai/platform-services/issues/81) to be deployed first.
 
 ## [0.3.0] - 2026-12-08
