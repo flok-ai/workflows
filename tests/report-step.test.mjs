@@ -310,7 +310,7 @@ test('coder TERM report retains summary and branch', async (t) => {
 });
 
 const validAssessment = {
-  version: 2,
+  version: 1,
   kind: 'feature',
   estimatedMinutes: 120,
   specification: 'partial',
@@ -325,7 +325,7 @@ function mockAssessment(t, assessment) {
   });
 }
 
-test('planner sends a valid version 2 assessment and drops unknown fields', async (t) => {
+test('planner sends a valid version 1 assessment and drops unknown fields', async (t) => {
   const { fetch } = mockAssessment(t, JSON.stringify({
     ...validAssessment,
     size: 'medium',
@@ -336,7 +336,7 @@ test('planner sends a valid version 2 assessment and drops unknown fields', asyn
 });
 
 const invalidAssessments = [
-  ['wrong version', { ...validAssessment, version: 1 }, 'version is not 2'],
+  ['wrong version', { ...validAssessment, version: 2 }, 'version is not 1'],
   ['non-integer minutes', { ...validAssessment, estimatedMinutes: 12.5 }, 'estimatedMinutes is not an integer from 1 to 100000'],
   ['string minutes', { ...validAssessment, estimatedMinutes: '30' }, 'estimatedMinutes is not an integer from 1 to 100000'],
   ['zero minutes', { ...validAssessment, estimatedMinutes: 0 }, 'estimatedMinutes is not an integer from 1 to 100000'],

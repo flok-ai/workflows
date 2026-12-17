@@ -49,9 +49,9 @@ prompt: |
   2. Write the task assessment to /workspace/assessment.json as one JSON object
      with exactly these fields:
 
-     {"version":2,"kind":"fix","estimatedMinutes":30,"specification":"detailed","rationale":"..."}
+     {"version":1,"kind":"fix","estimatedMinutes":30,"specification":"detailed","rationale":"..."}
 
-     - version: the integer 2.
+     - version: the integer 1.
      - kind: the main type of change: docs, fix, feature, refactor or other.
      - estimatedMinutes: one integer from 1 to 100000, not a range. It is the
        minutes an experienced engineer who is new to this repository needs to

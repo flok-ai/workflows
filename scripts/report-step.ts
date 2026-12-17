@@ -65,7 +65,7 @@ const assessmentSpecifications = [
   'detailed',
 ];
 
-// Returns the version 2 assessment contract, or throws with a reason that is safe to log.
+// Returns the version 1 assessment contract, or throws with a reason that is safe to log.
 function parseAssessment(text: string) {
   let raw;
   try {
@@ -76,8 +76,8 @@ function parseAssessment(text: string) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('not a JSON object');
   }
-  if (raw.version !== 2) {
-    throw new Error('version is not 2');
+  if (raw.version !== 1) {
+    throw new Error('version is not 1');
   }
   if (!assessmentKinds.includes(raw.kind)) {
     throw new Error('kind is not allowed');
@@ -93,7 +93,7 @@ function parseAssessment(text: string) {
   }
   // Copy only the contract fields; the API rejects unknown ones such as a size.
   return {
-    version: 2,
+    version: 1,
     kind: raw.kind,
     estimatedMinutes: raw.estimatedMinutes,
     specification: raw.specification,
