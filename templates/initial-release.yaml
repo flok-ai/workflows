@@ -94,6 +94,8 @@ spec:
               template: run-reporter
             arguments:
               parameters:
+                - name: repository
+                  value: "{{workflow.parameters.repository}}"
                 - name: status
                   value: "{{workflow.status}}"
                 - name: duration
