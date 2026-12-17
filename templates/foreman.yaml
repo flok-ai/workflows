@@ -33,6 +33,12 @@ spec:
       executor:
         serviceAccountName: argo-executor
       activeDeadlineSeconds: 180
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/repo: "{{inputs.parameters.repository}}"
       inputs:
         parameters:
           # Literal in each calling template, not a Workflow parameter: submitters can't change it.
@@ -61,6 +67,10 @@ spec:
             volumeMounts:
               - mountPath: /mainctrfs/var/run/secrets/platform-services
                 $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/broker
+                $patch: delete
+              - mountPath: /mainctrfs/mnt/agent-secrets
+                $patch: delete
       outputs:
         parameters:
           - name: run-id
@@ -77,10 +87,29 @@ spec:
                   audience: platform-services
                   expirationSeconds: 600
                   path: token
+        - name: broker-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: token-broker
+                  expirationSeconds: 600
+                  path: token
+        - name: agent-secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: foreman-secrets
       container:
         image: node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
         command: [node, /scripts/foreman.ts]
         env:
+          - name: GH_TOKEN_BROKER_URL
+            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
+          - name: TLDR_MODEL
+            value: anthropic/claude-haiku-5.5
+          - name: TLDR_REGION
+            value: eu
           - name: WORKFLOW_TYPE
             value: "{{inputs.parameters.workflow-type}}"
           - name: TASK_REPOSITORY
@@ -111,6 +140,12 @@ spec:
             readOnly: true
           - name: platform-services-token
             mountPath: /var/run/secrets/platform-services
+            readOnly: true
+          - name: broker-token
+            mountPath: /var/run/secrets/broker
+            readOnly: true
+          - name: agent-secrets
+            mountPath: /mnt/agent-secrets
             readOnly: true
         securityContext:
           allowPrivilegeEscalation: false

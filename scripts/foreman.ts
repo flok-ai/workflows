@@ -1,8 +1,101 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import { generateTldr, TldrError } from './tldr.ts';
 
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
+}
+
+async function readIssue(repository: string, issueNumber: number) {
+  let stage = 'broker configuration';
+  try {
+    const brokerUrl = process.env.GH_TOKEN_BROKER_URL;
+    if (!brokerUrl || !/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
+      throw new Error();
+    }
+
+    stage = 'broker token mount';
+    const token = (await readFile('/var/run/secrets/broker/token', 'utf8')).trim();
+    if (!token) {
+      throw new Error();
+    }
+
+    stage = 'broker exchange';
+    const exchange = await fetch(brokerUrl, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!exchange.ok) {
+      stage += ' (HTTP ' + exchange.status + ')';
+      throw new Error();
+    }
+    const credentials = await exchange.json();
+    if (typeof credentials?.token !== 'string' || !credentials.token) {
+      throw new Error();
+    }
+
+    stage = 'GitHub issue lookup';
+    const response = await fetch(`https://api.github.com/repos/${repository}/issues/${issueNumber}`, {
+      headers: {
+        Authorization: 'Bearer ' + credentials.token,
+        Accept: 'application/vnd.github+json',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      stage += ' (HTTP ' + response.status + ')';
+      throw new Error();
+    }
+    const issue = await response.json();
+    if (
+      issue?.number !== issueNumber || issue.pull_request ||
+      typeof issue.title !== 'string' || !issue.title.trim() ||
+      (issue.body !== null && typeof issue.body !== 'string')
+    ) {
+      stage = 'invalid GitHub issue response';
+      throw new Error();
+    }
+
+    return {
+      title: issue.title as string,
+      body: (issue.body ?? '') as string,
+    };
+  } catch (error) {
+    const timeout = error instanceof Error && error.name === 'TimeoutError';
+    console.warn('Issue context unavailable: ' + stage + (timeout ? ' timed out' : ' failed'));
+    return undefined;
+  }
+}
+
+async function issueContext(repository: string, issueNumber: number) {
+  const issue = await readIssue(repository, issueNumber);
+  if (!issue) {
+    return undefined;
+  }
+
+  const title = issue.title.slice(0, 256).toWellFormed();
+  let stage = 'gateway key mount';
+  try {
+    const key = (await readFile('/mnt/agent-secrets/vercel-ai-gateway-api-key', 'utf8')).trim();
+    stage = 'gateway request or response';
+    return {
+      title,
+      ...await generateTldr(issue.title, issue.body, key),
+    };
+  } catch (error) {
+    const timeout = error instanceof Error && error.name === 'TimeoutError';
+    const reason = error instanceof TldrError ? error.message : stage + (timeout ? ' timed out' : ' failed');
+    console.warn('Issue TL;DR unavailable: ' + reason);
+    return {
+      title,
+      tldr: null,
+      tldrModel: null,
+      tldrSourceHash: null,
+    };
+  }
 }
 
 async function main() {
@@ -60,6 +153,7 @@ async function main() {
     fail('Platform-services token is empty');
   }
 
+  const issue = await issueContext(TASK_REPOSITORY, issueNumber);
   const response = await fetch('http://platform-services.platform.svc.cluster.local/api/runs', {
     method: 'POST',
     headers: {
@@ -70,6 +164,7 @@ async function main() {
       workflowType: WORKFLOW_TYPE,
       repository: TASK_REPOSITORY,
       issueNumber,
+      issue,
       workflowsVersion: WORKFLOWS_VERSION || undefined,
       stepTurnCaps: Object.keys(stepTurnCaps).length ? stepTurnCaps : undefined,
       // Optional run summary. Cost uses the pod annotation flok-ai.com/model.
