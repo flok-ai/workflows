@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
@@ -5,7 +6,7 @@ const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 // Only messages created by this module are safe to log.
 export class TldrError extends Error {}
 
-export async function generateTldr(title: string, body: string, apiKey: string) {
+export async function generateTldr(title: string, body: string, apiKey: string, signal?: AbortSignal) {
   const { TLDR_MODEL, TLDR_REGION } = process.env;
   if (!TLDR_MODEL || TLDR_MODEL.length > 100 || !TLDR_REGION || !apiKey) {
     throw new TldrError('missing or invalid configuration');
@@ -45,7 +46,7 @@ export async function generateTldr(title: string, body: string, apiKey: string) 
       ],
     }),
     redirect: 'error',
-    signal: AbortSignal.timeout(20_000),
+    signal: signal ?? AbortSignal.timeout(20_000),
   });
   if (!response.ok) {
     throw new TldrError('gateway returned HTTP ' + response.status);
@@ -68,4 +69,26 @@ export async function generateTldr(title: string, body: string, apiKey: string) 
     tldrModel: TLDR_MODEL,
     tldrSourceHash: createHash('sha256').update(title + '\n' + body).digest('hex'),
   };
+}
+
+export async function summarizeContext(title: string, body: unknown, label: string, signal?: AbortSignal) {
+  try {
+    if (body !== null && typeof body !== 'string') {
+      throw new TldrError('invalid GitHub response body');
+    }
+    const key = await readFile('/mnt/agent-secrets/vercel-ai-gateway-api-key', 'utf8')
+      .catch(() => {
+        throw new TldrError('gateway key mount failed');
+      });
+    return await generateTldr(title, body ?? '', key.trim(), signal);
+  } catch (error) {
+    const timeout = error instanceof Error && error.name === 'TimeoutError';
+    const reason = error instanceof TldrError ? error.message : 'gateway request or response' + (timeout ? ' timed out' : ' failed');
+    console.warn(label + ' TL;DR unavailable: ' + reason);
+    return {
+      tldr: null,
+      tldrModel: null,
+      tldrSourceHash: null,
+    };
+  }
 }

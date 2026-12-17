@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
@@ -16,6 +17,7 @@ function mockReport(t, status = 200) {
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('private response', { status }));
   const log = t.mock.method(console, 'log', () => {});
   const error = t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
   syncBuiltinESMExports();
   t.after(() => {
     t.mock.restoreAll();
@@ -56,6 +58,8 @@ test('accepts 409 and reports an unresolved PR URL as null', async (t) => {
   }), 0);
   const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
   assert.equal(body.prUrl, null);
+  assert.equal(Object.hasOwn(body, 'pullRequest'), false);
+  assert.equal(fetch.mock.callCount(), 1);
   assert.deepEqual(body.failures, []);
   assert.deepEqual(log.mock.calls[0].arguments, ['Run already reported']);
 });
@@ -100,3 +104,89 @@ test('returns nonzero on a failed report and logs only the status', async (t) =>
   assert.equal(await reportRun(env), 1);
   assert.deepEqual(error.mock.calls[0].arguments, ['Run report returned HTTP 500']);
 });
+
+const title = 'Add run reporter context';
+const description = 'Fetch and summarize the pull request.';
+const brokerUrl = 'http://broker.test/v1/github-token';
+const githubUrl = 'https://api.github.com/repos/example/repo/pulls/7';
+const gatewayUrl = 'https://ai-gateway.vercel.sh/v1/chat/completions';
+const model = 'anthropic/claude-haiku-5.5';
+
+for (const scenario of ['success', 'gateway failure', 'GitHub failure']) {
+  test('reports the original run outcome with PR enrichment on ' + scenario, async (t) => {
+    const { fetch } = mockReport(t);
+    t.mock.property(process, 'env', { ...process.env, TLDR_MODEL: model, TLDR_REGION: 'eu' });
+    fetch.mock.mockImplementation(async (url) => {
+      switch (url) {
+        case brokerUrl:
+          return Response.json({ token: 'installation-token' });
+        case githubUrl:
+          return scenario === 'GitHub failure' ? new Response(null, { status: 404 }) : Response.json({
+            number: 7,
+            title,
+            body: description,
+          });
+        case gatewayUrl:
+          if (scenario === 'gateway failure') {
+            throw new DOMException('unreachable', 'TimeoutError');
+          }
+          return Response.json({
+            choices: [{
+              finish_reason: 'stop',
+              message: { content: 'First sentence. Second sentence. Third sentence.' },
+            }],
+          });
+        default:
+          return new Response(null, { status: 200 });
+      }
+    });
+    const failures = [{
+      displayName: 'reviewer',
+      templateName: 'reviewer',
+      phase: 'Failed',
+      message: 'Reviewer failed',
+      podName: 'test-reviewer',
+      finishedAt: null,
+    }];
+    assert.equal(await reportRun({
+      ...env,
+      WORKFLOW_STATUS: 'Failed',
+      WORKFLOW_FAILURES: JSON.stringify(failures),
+      GH_TOKEN_BROKER_URL: brokerUrl,
+    }), 0);
+
+    const calls = fetch.mock.calls.map(call => call.arguments);
+    assert.deepEqual(calls.map(([url]) => url), [
+      brokerUrl,
+      githubUrl,
+      ...(scenario === 'GitHub failure' ? [] : [gatewayUrl]),
+      'http://platform-services.platform.svc.cluster.local/api/runs/report',
+    ]);
+    assert.equal(calls[1][1].headers.Authorization, 'Bearer installation-token');
+    const report = JSON.parse(calls.at(-1)[1].body);
+    assert.equal(report.status, 'Failed');
+    assert.equal(report.prUrl, env.PR_URL);
+    assert.deepEqual(report.failures, failures);
+
+    if (scenario === 'success') {
+      const request = JSON.parse(calls[2][1].body);
+      assert.equal(request.model, model);
+      assert.equal(request.providerOptions.gateway.inferenceRegion.geoRegion, 'eu');
+      assert.deepEqual(report.pullRequest, {
+        title,
+        tldr: 'First sentence. Second sentence.',
+        tldrModel: model,
+        tldrSourceHash: createHash('sha256').update(title + '\n' + description).digest('hex'),
+      });
+    } else if (scenario === 'gateway failure') {
+      assert.deepEqual(report.pullRequest, {
+        title,
+        tldr: null,
+        tldrModel: null,
+        tldrSourceHash: null,
+      });
+    } else {
+      assert.equal(Object.hasOwn(report, 'pullRequest'), false);
+    }
+  });
+}

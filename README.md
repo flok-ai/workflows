@@ -156,9 +156,13 @@ Deadlines are 180 seconds for foreman, 300 each for planner and reviewer, 540 ea
 
 #### Run outcome
 
-[`templates/run-reporter.yaml`](templates/run-reporter.yaml) runs as the `onExit` handler after the initial-release entrypoint finishes, including when an agent fails or the workflow reaches its deadline. It has its own 60-second pod deadline and uses the `run-reporter` ServiceAccount with a projected platform-services token. The trusted Node 24 container requires only that token and the script ConfigMap.
+[`templates/run-reporter.yaml`](templates/run-reporter.yaml) runs as the `onExit` handler after the initial-release entrypoint finishes, including when an agent fails or the workflow reaches its deadline. It has its own 60-second pod deadline and uses the `run-reporter` ServiceAccount with a projected platform-services token. The trusted Node 24 container uses its read-only GitHub broker role and the gateway key from the `run-reporter-secrets` CSI class. The credential mounts are in `main`, and Azure workload identity injection skips `init` and `wait`.
 
 [`scripts/run-reporter.ts`](scripts/run-reporter.ts) posts Argo’s status, duration in seconds, the coder’s global PR URL and up to 50 failures to `/api/runs/report`. It limits each failure message to 2,000 characters. A missing coder output becomes a null PR URL. The reporter treats HTTP 409 as already recorded and surfaces other failures in Argo. Its logs contain only short status lines.
+
+With a PR URL, the reporter fetches the PR title and body from GitHub and uses the same EU-pinned Claude Haiku 5.5 configuration as Foreman. It adds `pullRequest` with the title, a TL;DR of at most two sentences and 500 characters, the model ID, and the SHA-256 hash of the original title, newline, and body. If the gateway fails, the reporter keeps the title and sends null for the three TL;DR fields. If the lookup fails or the run has no PR URL, it omits `pullRequest`. The report retains Argo’s status and failures in each case.
+
+Deploy [github-broker#49](https://github.com/flok-ai/github-broker/issues/49), [infrastructure#79](https://github.com/flok-ai/infrastructure/issues/79) and [platform-services#117](https://github.com/flok-ai/platform-services/issues/117) before applying the reporter template. Live verification is pending. Confirm the title, summary, model and hash on a run with a PR, including when the reviewer fails. Repeat with the gateway unreachable and confirm the title and run outcome still arrive. Inspect the reporter pod’s broker and CSI mounts alongside the agent pod checks below.
 
 Human acceptance on a real test issue (not performed by these offline checks):
 
@@ -208,6 +212,7 @@ ESLint checks code style; Argo lint and rendering check manifest structure only.
 
 | Date | Decision and reasoning |
 | --- | --- |
+| 2026-12-17 | #55: Enrich the final report with PR context in the exit handler so it is available after a reviewer failure. Give the broker, GitHub and gateway requests a shared 20-second deadline to leave time for the platform report. Live credential placement and reporting remain unverified. |
 | 2026-12-17 | #52: Use a tool-free gateway request for issue summaries with the configured Haiku 5.5 model pinned to the EU. Read GitHub over its issue REST endpoint to keep Foreman on the existing dependency-free Node image. Omit unreadable issue context because the platform API accepts an optional object. Preserve the title when only the summary fails. Live routing and pod credential placement remain unverified. |
 | 2026-12-15 | #61: Give all four summary prompts identical headings, bullets and a fixed order so the viewer is easier to scan. Keep the 1,500-character budget and interrupted-step updates; point readers to persistent transcripts or PRs. Live model compliance remains a cluster check. |
 | 2026-12-14 | #53: Read optional summary files and coder branch in the existing post-agent reporter, including failure and TERM paths. Give coder-fix the same summary outline because it also reports a step, but omit its branch to respect the coder-only API contract. Capture summaries during work so interrupted agents can leave context; a missing summary remains null. Offline checks cover reporting; stored fields and model compliance require a cluster run after platform-services#117. |
