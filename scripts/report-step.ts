@@ -51,6 +51,60 @@ async function uploadTranscript(transcript: Buffer, timeout: number) {
   }
 }
 
+const assessmentPath = '/workspace/assessment.json';
+const assessmentKinds = [
+  'docs',
+  'fix',
+  'feature',
+  'refactor',
+  'other',
+];
+const assessmentSpecifications = [
+  'open',
+  'partial',
+  'detailed',
+];
+
+// Returns the version 1 assessment contract, or throws with a reason that is safe to log.
+function parseAssessment(text: string) {
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error('not valid JSON');
+  }
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('not a JSON object');
+  }
+  if (raw.version !== 1) {
+    throw new Error('version is not 1');
+  }
+  if (!assessmentKinds.includes(raw.kind)) {
+    throw new Error('kind is not allowed');
+  }
+  if (!Number.isInteger(raw.estimatedMinutes) || raw.estimatedMinutes < 1 || raw.estimatedMinutes > 100_000) {
+    throw new Error('estimatedMinutes is not an integer from 1 to 100000');
+  }
+  if (!assessmentSpecifications.includes(raw.specification)) {
+    throw new Error('specification is not allowed');
+  }
+  if (typeof raw.rationale !== 'string') {
+    throw new Error('rationale is not a string');
+  }
+  if (raw.rationale.length > 1000) {
+    console.log('Assessment rationale truncated to 1000 characters');
+  }
+  // Copy only the contract fields; the API rejects unknown ones such as a size.
+  return {
+    version: 1,
+    kind: raw.kind,
+    estimatedMinutes: raw.estimatedMinutes,
+    specification: raw.specification,
+    // Models miscount characters, so cut an overlong rationale rather than drop the estimate.
+    rationale: raw.rationale.slice(0, 1000),
+  };
+}
+
 const stopSignalsByError = new Map([
   ['resourceExhausted', 'turn_limit_reached'],
   ['contextLengthExceeded', 'context_exceeded'],
@@ -104,6 +158,23 @@ export async function reportStep(startedAt: string, exitCode: number, role?: str
       // A failure before cloning or a detached HEAD has no branch to report.
     }
   }
+  // Only the planner step sends an assessment. A missing or invalid one never fails the step.
+  let assessment = null;
+  if (role === 'planner') {
+    let text = null;
+    try {
+      text = await readFile(assessmentPath, 'utf8');
+    } catch {
+      console.log('Assessment omitted: file missing or unreadable');
+    }
+    if (text !== null) {
+      try {
+        assessment = parseAssessment(text);
+      } catch (error) {
+        console.log('Assessment omitted: ' + (error as Error).message);
+      }
+    }
+  }
   let transcript: Buffer | undefined;
   let usage = null;
   let stopSignal = null;
@@ -155,6 +226,7 @@ export async function reportStep(startedAt: string, exitCode: number, role?: str
       stopSignal,
       summary,
       ...(role === 'coder' ? { branch } : {}),
+      ...(assessment ? { assessment } : {}),
     }, timeout);
     if (response.status === 200 || response.status === 409) {
       console.log('Step report recorded');

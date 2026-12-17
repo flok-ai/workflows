@@ -10,7 +10,7 @@ const transcript = Buffer.from('{"accumulated_usage":{"input_tokens":4,"output_t
 const sasUrl = 'https://example.test/transcript?secret=fake';
 const api = 'http://platform-services.platform.svc.cluster.local/api';
 
-function mockReport(t, { failedExport = false, exported = transcript, summary, branch, request }) {
+function mockReport(t, { failedExport = false, exported = transcript, summary, branch, assessment, request }) {
   let tokenReads = 0;
   const goose = t.mock.method(childProcess, 'execFileSync', (command) => {
     if (command === 'git') {
@@ -29,6 +29,12 @@ function mockReport(t, { failedExport = false, exported = transcript, summary, b
         throw new Error('No summary');
       }
       return summary;
+    }
+    if (path === '/workspace/assessment.json') {
+      if (assessment === undefined) {
+        throw new Error('No assessment');
+      }
+      return assessment;
     }
     if (path === '/workspace/transcript.json') {
       return exported;
@@ -301,4 +307,92 @@ test('coder TERM report retains summary and branch', async (t) => {
   assert.equal(body.summary, 'Unclear or unresolved: tests interrupted');
   assert.equal(body.branch, 'agent/53-step-summaries');
   assert.equal(body.exitCode, 143);
+});
+
+const validAssessment = {
+  version: 1,
+  kind: 'feature',
+  estimatedMinutes: 120,
+  specification: 'partial',
+  rationale: 'Touches scripts/report-step.ts; risk is the contract with platform services.',
+};
+
+function mockAssessment(t, assessment) {
+  return mockReport(t, {
+    failedExport: true,
+    request: async () => new Response(null, { status: 200 }),
+    assessment,
+  });
+}
+
+test('planner sends a valid version 1 assessment and drops unknown fields', async (t) => {
+  const { fetch } = mockAssessment(t, JSON.stringify({
+    ...validAssessment,
+    size: 'medium',
+  }));
+  await reportStep(startedAt, 0, 'planner');
+  const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+  assert.deepEqual(body.assessment, validAssessment);
+});
+
+const invalidAssessments = [
+  ['wrong version', { ...validAssessment, version: 2 }, 'version is not 1'],
+  ['non-integer minutes', { ...validAssessment, estimatedMinutes: 12.5 }, 'estimatedMinutes is not an integer from 1 to 100000'],
+  ['string minutes', { ...validAssessment, estimatedMinutes: '30' }, 'estimatedMinutes is not an integer from 1 to 100000'],
+  ['zero minutes', { ...validAssessment, estimatedMinutes: 0 }, 'estimatedMinutes is not an integer from 1 to 100000'],
+  ['too many minutes', { ...validAssessment, estimatedMinutes: 100_001 }, 'estimatedMinutes is not an integer from 1 to 100000'],
+  ['non-string rationale', { ...validAssessment, rationale: 42 }, 'rationale is not a string'],
+  ['unknown kind', { ...validAssessment, kind: 'chore' }, 'kind is not allowed'],
+  ['unknown specification', { ...validAssessment, specification: 'vague' }, 'specification is not allowed'],
+  ['array', [validAssessment], 'not a JSON object'],
+];
+
+for (const [label, assessment, reason] of invalidAssessments) {
+  test('planner omits an invalid assessment: ' + label, async (t) => {
+    const { fetch, log } = mockAssessment(t, JSON.stringify(assessment));
+    await reportStep(startedAt, 0, 'planner');
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(Object.hasOwn(body, 'assessment'), false);
+    assert.equal(body.exitCode, 0);
+    assert.ok(log.mock.calls.some(({ arguments: args }) => args[0] === 'Assessment omitted: ' + reason));
+  });
+}
+
+test('planner omits an assessment that is not JSON', async (t) => {
+  const { fetch, log } = mockAssessment(t, '{');
+  await reportStep(startedAt, 0, 'planner');
+  assert.equal(Object.hasOwn(JSON.parse(fetch.mock.calls[0].arguments[1].body), 'assessment'), false);
+  assert.ok(log.mock.calls.some(({ arguments: args }) => args[0] === 'Assessment omitted: not valid JSON'));
+});
+
+test('planner without an assessment file still reports and logs why', async (t) => {
+  const { fetch, log } = mockAssessment(t, undefined);
+  await reportStep(startedAt, 1, 'planner');
+  const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+  assert.equal(Object.hasOwn(body, 'assessment'), false);
+  assert.equal(body.exitCode, 1);
+  assert.ok(log.mock.calls.some(({ arguments: args }) => args[0] === 'Assessment omitted: file missing or unreadable'));
+});
+
+for (const role of [undefined, 'coder', 'reviewer', 'coder-fix']) {
+  test((role ?? 'unnamed') + ' role never sends an assessment', async (t) => {
+    const { fetch, goose } = mockAssessment(t, JSON.stringify(validAssessment));
+    await reportStep(startedAt, 0, role);
+    assert.equal(Object.hasOwn(JSON.parse(fetch.mock.calls[0].arguments[1].body), 'assessment'), false);
+    assert.equal(goose.mock.calls.length > 0, true);
+  });
+}
+
+test('planner truncates a rationale over 1000 characters and keeps the estimate', async (t) => {
+  const { fetch, log } = mockAssessment(t, JSON.stringify({
+    ...validAssessment,
+    rationale: 'x'.repeat(1500),
+  }));
+  await reportStep(startedAt, 0, 'planner');
+  const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+  assert.deepEqual(body.assessment, {
+    ...validAssessment,
+    rationale: 'x'.repeat(1000),
+  });
+  assert.ok(log.mock.calls.some(({ arguments: args }) => args[0] === 'Assessment rationale truncated to 1000 characters'));
 });

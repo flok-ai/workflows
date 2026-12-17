@@ -171,7 +171,7 @@ spec:
           - -c
           - |
             started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
+            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143 planner; exit 143' TERM
             if refs=$(gh api "repos/$TASK_REPOSITORY/git/matching-refs/heads/agent/$TASK_ISSUE-" 2>/dev/null) &&
                count=$(printf '%s' "$refs" | jq -er 'if type == "array" then length else error("Expected refs") end' 2>/dev/null); then
               if [ "$count" -gt 0 ]; then
@@ -185,7 +185,7 @@ spec:
               printf 'Failed to check for existing task branches\n'
               exit_code=1
             fi
-            node /scripts/report-step.ts "$started_at" "$exit_code"
+            node /scripts/report-step.ts "$started_at" "$exit_code" planner
             exit "$exit_code"
         env:
           - name: GH_TOKEN_BROKER_URL

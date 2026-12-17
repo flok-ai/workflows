@@ -46,7 +46,34 @@ prompt: |
      Do not change repository files, commit, push, or create a PR. If blocked,
      report the blocker and stop; do not upload a plan claiming work is feasible.
 
-  2. Upload the completed plan. Execute this entire block in ONE bash shell call;
+  2. Write the task assessment to /workspace/assessment.json as one JSON object
+     with exactly these fields:
+
+     {"version":1,"kind":"fix","estimatedMinutes":30,"specification":"detailed","rationale":"..."}
+
+     - version: the integer 1.
+     - kind: the main type of change: docs, fix, feature, refactor or other.
+     - estimatedMinutes: one integer from 1 to 100000, not a range. It is the
+       minutes an experienced engineer who is new to this repository needs to
+       finish the task: read the code, change it, test it and open the pull
+       request. It is not your own run time.
+     - specification: detailed when the issue already states the rules and
+       acceptance criteria, partial when some are missing, open when you had to
+       decide most of them.
+     - rationale: a string naming the files or areas
+       touched and the main risks. Keep it to 1000 characters; longer text is cut.
+
+     Calibrate against these anchors: fix a typo in a doc is about 5 minutes;
+     a small bug fix with a test is about 30; a new endpoint with tests is
+     about 120; a feature across several modules is about 480; a multi-day
+     migration is about 1500.
+
+     The assessment is context for readers, not a gate. Write your honest
+     estimate; do not shrink the plan or the task to fit it. If you cannot
+     estimate, leave the file out. A missing or invalid file is reported as
+     missing and never fails the run.
+
+  3. Upload the completed plan. Execute this entire block in ONE bash shell call;
      keep response bodies and SAS URLs inside that shell, out of tool output.
      Do not substitute literal credentials into the command text:
 
