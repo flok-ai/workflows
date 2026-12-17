@@ -27,13 +27,14 @@ async function registerRun(
   }
 
   const run: unknown = await response.json();
-  if (
-    typeof run !== 'object' || run === null ||
-    !('runId' in run) || typeof run.runId !== 'string' || !run.runId
-  ) {
+  if (!run || typeof run !== 'object' || !('runId' in run)) {
     throw new ForemanRegistrationError('Invalid run registration response');
   }
-  return run.runId;
+  const { runId } = run;
+  if (typeof runId !== 'string' || !runId) {
+    throw new ForemanRegistrationError('Invalid run registration response');
+  }
+  return runId;
 }
 
 async function main() {
