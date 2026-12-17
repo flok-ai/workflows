@@ -114,7 +114,7 @@ spec:
         labels:
           azure.workload.identity/use: "true"
         annotations:
-          azure.workload.identity/skip-containers: "init;wait"
+          azure.workload.identity/skip-containers: "init;wait;clone-repository"
           flok-ai.com/model: "{{workflow.parameters.planner_model}}"
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
@@ -122,6 +122,8 @@ spec:
         containers:
           - name: wait
             volumeMounts:
+              - mountPath: /mainctrfs/workspace/repository
+                $patch: delete
               - mountPath: /mainctrfs/mnt/agent-secrets
                 $patch: delete
               - mountPath: /mainctrfs/var/run/secrets/platform-services
@@ -139,6 +141,8 @@ spec:
           configMap:
             name: goose-custom-providers
         - name: workspace
+          emptyDir: {}
+        - name: repository
           emptyDir: {}
         - name: agent-secrets
           csi:
@@ -160,30 +164,69 @@ spec:
                   audience: platform-services
                   expirationSeconds: 600
                   path: token
+      initContainers:
+        - name: clone-repository
+          image: agent-base:apply-time
+          workingDir: /workspace
+          command: [sh, -c]
+          args:
+            - |
+              date -u +%Y-%m-%dT%H:%M:%SZ > /workspace/.planner-started-at
+              /usr/local/bin/agent-entrypoint sh -s <<'PREPARE'
+              if ! refs=$(gh api "repos/$TASK_REPOSITORY/git/matching-refs/heads/agent/$TASK_ISSUE-" 2>/dev/null) ||
+                 ! count=$(printf '%s' "$refs" | jq -er 'if type == "array" then length else error("Expected refs") end' 2>/dev/null); then
+                printf 'Failed to check for existing task branches\n'
+                exit 1
+              fi
+              if [ "$count" -gt 0 ]; then
+                printf 'Precondition failed: a branch agent/%s-… already exists\n' "$TASK_ISSUE"
+                exit 78
+              fi
+              if ! gh repo clone "$TASK_REPOSITORY" /workspace/repository -- --branch main; then
+                printf 'Failed to clone the planner checkout\n'
+                exit 1
+              fi
+              PREPARE
+              # Let main report the preparation outcome even when cloning fails.
+              printf '%s\n' "$?" > /workspace/.planner-prepare-exit-code
+          env:
+            - name: GH_TOKEN_BROKER_URL
+              value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
+            - name: TASK_REPOSITORY
+              value: "{{workflow.parameters.repository}}"
+            - name: TASK_ISSUE
+              value: "{{workflow.parameters.issue}}"
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+            - name: repository
+              mountPath: /workspace/repository
+            - name: broker-token
+              mountPath: /var/run/secrets/broker
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
       container:
         image: agent-base:apply-time
         workingDir: /workspace
-        # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
-        command: [/usr/local/bin/agent-entrypoint]
+        command: [sh, -c]
         # Reserved exit codes: 78 = precondition failed, 143 = ended by SIGTERM.
         args:
-          - sh
-          - -c
           - |
-            started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            started_at=$(cat /workspace/.planner-started-at)
             trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143 planner; exit 143' TERM
-            if refs=$(gh api "repos/$TASK_REPOSITORY/git/matching-refs/heads/agent/$TASK_ISSUE-" 2>/dev/null) &&
-               count=$(printf '%s' "$refs" | jq -er 'if type == "array" then length else error("Expected refs") end' 2>/dev/null); then
-              if [ "$count" -gt 0 ]; then
-                printf 'Precondition failed: a branch agent/%s-… already exists\n' "$TASK_ISSUE"
-                exit_code=78
-              else
-                goose run --name step --recipe /recipes/planner.yaml --max-turns "$STEP_MAX_TURNS" && test -f /workspace/.plan-uploaded
-                exit_code=$?
-              fi
-            else
-              printf 'Failed to check for existing task branches\n'
-              exit_code=1
+            exit_code=$(cat /workspace/.planner-prepare-exit-code) || exit_code=1
+            if [ "$exit_code" = 0 ]; then
+              /usr/local/bin/agent-entrypoint goose run --name step --recipe /recipes/planner.yaml --max-turns "$STEP_MAX_TURNS" &&
+                test -f /workspace/.plan-uploaded
+              exit_code=$?
             fi
             node /scripts/report-step.ts "$started_at" "$exit_code" planner
             exit "$exit_code"
@@ -200,6 +243,8 @@ spec:
             value: "{{workflow.parameters.planner_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.planner_max_turns}}"
+          - name: GIT_OPTIONAL_LOCKS
+            value: "0"
           - name: GOOSE_MODE
             value: auto
           - name: GOOSE_TELEMETRY_ENABLED
@@ -223,6 +268,9 @@ spec:
             readOnly: true
           - name: workspace
             mountPath: /workspace
+          - name: repository
+            mountPath: /workspace/repository
+            readOnly: true
           - name: agent-secrets
             mountPath: /mnt/agent-secrets
             readOnly: true
