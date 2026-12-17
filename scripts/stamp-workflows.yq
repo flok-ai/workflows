@@ -8,6 +8,8 @@ load(strenv(RESOLVED_VERSIONS)) as $versions | . as $template |
 (select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("container")) |
   select(.container.image == "agent-base:apply-time")) |= (
   .name as $step | $versions.steps[$step] as $image |
-  .container.image = strenv(ACR) + "/" + $image.image + "@" + $image.digest |
+  (strenv(ACR) + "/" + $image.image + "@" + $image.digest) as $pinned |
+  .container.image = $pinned |
+  (.initContainers[]? | select(.image == "agent-base:apply-time") | .image) = $pinned |
   .metadata.annotations."flok-ai.com/agent-image" = $image.image + ":" + $image.tag
 )

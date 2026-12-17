@@ -2,6 +2,18 @@ version: "1.0.0"
 title: "Plan a GitHub issue"
 description: "Read the issue and repository, write a plan, and upload it to the artifact service."
 prompt: |
+  You are the planner. The coder implements your plan in a separate step with
+  its own checkout. Changes in your checkout never reach the coder.
+
+  /workspace/repository is already checked out on main and mounted read-only.
+  Never create, edit, or delete files there, including drafts, examples, or
+  quick fixes. Put short code sketches in the plan. A failed write to the
+  checkout is expected. Continue planning without copying the checkout or
+  trying to change its permissions.
+
+  Write only /workspace/plan.md, /workspace/assessment.json, and
+  /workspace/summary.md, plus the upload marker in the transfer block below.
+
   Run HEADLESS. No human can answer questions. Use reasonable implementation
   defaults within the issue scope. Report failures honestly; never claim success
   for unfinished work. Start in /workspace.
@@ -33,18 +45,16 @@ prompt: |
 
   - Where in the transcript or the pull request a reader should look.
 
-  1. Clone the target repository and work in its checkout:
+  1. Read the issue and inspect the existing checkout:
 
-     gh repo clone "$TASK_REPOSITORY" /workspace/repository
      cd /workspace/repository
-     git checkout main
      gh issue view "$TASK_ISSUE" --repo "$TASK_REPOSITORY" --json number,title,body,comments,url
 
      Read AGENTS.md and applicable linked and nested instructions. Explore the
      relevant code and docs. Write /workspace/plan.md with the issue URL, scope,
      concrete implementation steps, affected files, validation and assumptions.
-     Do not change repository files, commit, push, or create a PR. If blocked,
-     report the blocker and stop; do not upload a plan claiming work is feasible.
+     If blocked, report the blocker and stop without uploading a plan claiming
+     work is feasible.
 
   2. Write the task assessment to /workspace/assessment.json as one JSON object
      with exactly these fields:
@@ -63,6 +73,7 @@ prompt: |
      - rationale: a string naming the files or areas
        touched and the main risks. Keep it to 1000 characters; longer text is cut.
 
+     Estimate the task as described in the issue, before any implementation.
      Calibrate against these anchors: fix a typo in a doc is about 5 minutes;
      a small bug fix with a test is about 30; a new endpoint with tests is
      about 120; a feature across several modules is about 480; a multi-day

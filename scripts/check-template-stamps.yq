@@ -3,10 +3,13 @@ select(.kind == "WorkflowTemplate") | .metadata.name as $template |
 (
   (
     .spec.templates[] |
-    select(.container.command[0] == "/usr/local/bin/agent-entrypoint" or .container.image == "agent-base:apply-time") |
+    select(.container.command[0] == "/usr/local/bin/agent-entrypoint" or .container.image == "agent-base:apply-time" or
+      ((.initContainers // []) | any_c(.name == "clone-repository"))) |
     .name as $step | $versions.steps[$step] as $image |
     select($image == null or .container.image != (strenv(ACR) + "/" + $image.image + "@" + $image.digest) or
-      .metadata.annotations."flok-ai.com/agent-image" != ($image.image + ":" + $image.tag)) |
+      .metadata.annotations."flok-ai.com/agent-image" != ($image.image + ":" + $image.tag) or
+      ((.initContainers // []) | any_c(.image == "agent-base:apply-time" or
+        (.name == "clone-repository" and .image != (strenv(ACR) + "/" + $image.image + "@" + $image.digest))))) |
     "Missing agent image stamp for " + $template + "/" + .name
   ),
   (
