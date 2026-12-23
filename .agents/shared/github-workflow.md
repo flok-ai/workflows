@@ -25,6 +25,7 @@
 - Use small, atomic Conventional Commits (`type(scope): description`).
 - Before creating or updating a PR, read `.github/pull_request_template.md` and use it to structure the description. Preserve its headings and checklist, fill in each section, and verify the submitted description follows the template.
 - Always create new branches from `origin/main` and target PRs at `main` on the `origin` remote.
+- Name task branches `agent/<issue>-<short-name>` when the work has an issue, for example `agent/4-reviewer-eval-harness`. Use `agent/<short-name>` when it has none. `<short-name>` is two to four lowercase words joined by hyphens.
 
 ### Project board
 
