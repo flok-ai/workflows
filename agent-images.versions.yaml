@@ -3,7 +3,7 @@
 # ACR tags drop the release's "v": release v0.4.0 becomes agent-base:0.4.0.
 defaults:
   image: agent-base
-  tag: "0.4.0"
+  tag: "0.5.0"
 steps:
   planner: {}
   coder: {}
