@@ -234,18 +234,12 @@ spec:
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
             value: "{{workflow.parameters.issue}}"
-          - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.planner_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.planner_max_turns}}"
           - name: GIT_OPTIONAL_LOCKS
             value: "0"
-          - name: GOOSE_MODE
-            value: auto
-          - name: GOOSE_TELEMETRY_ENABLED
-            value: "false"
           - name: GIT_USER_NAME
             value: julieio-goose
           - name: GIT_USER_EMAIL
@@ -365,16 +359,10 @@ spec:
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
             value: "{{workflow.parameters.issue}}"
-          - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.coder_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.coder_max_turns}}"
-          - name: GOOSE_MODE
-            value: auto
-          - name: GOOSE_TELEMETRY_ENABLED
-            value: "false"
           - name: GIT_USER_NAME
             value: julieio-goose
           - name: GIT_USER_EMAIL
@@ -484,16 +472,10 @@ spec:
             value: "{{workflow.parameters.issue}}"
           - name: TASK_PR_URL
             value: "{{inputs.parameters.pr-url}}"
-          - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.reviewer_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.reviewer_max_turns}}"
-          - name: GOOSE_MODE
-            value: auto
-          - name: GOOSE_TELEMETRY_ENABLED
-            value: "false"
         volumeMounts:
           - name: agent-scripts
             mountPath: /scripts
@@ -604,16 +586,10 @@ spec:
             value: "{{workflow.parameters.issue}}"
           - name: TASK_PR_URL
             value: "{{inputs.parameters.pr-url}}"
-          - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.coder_fix_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.coder_fix_max_turns}}"
-          - name: GOOSE_MODE
-            value: auto
-          - name: GOOSE_TELEMETRY_ENABLED
-            value: "false"
           - name: GIT_USER_NAME
             value: julieio-goose
           - name: GIT_USER_EMAIL

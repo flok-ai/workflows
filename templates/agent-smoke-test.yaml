@@ -51,14 +51,11 @@ spec:
         command: [/usr/local/bin/agent-entrypoint]
         args: [goose, run, --recipe, /recipes/smoke-test.yaml]
         env:
+          # Overrides the image default, vercel_ai_gateway_cached.
           - name: GOOSE_PROVIDER
             value: vercel_ai_gateway
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.model}}"
-          - name: GOOSE_MODE
-            value: auto
-          - name: GOOSE_TELEMETRY_ENABLED
-            value: "false"
         volumeMounts:
           - name: agent-secrets
             mountPath: /mnt/agent-secrets

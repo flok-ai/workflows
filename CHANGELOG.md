@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Use `agent-base` 0.6.0 and its Goose defaults for provider, tool approval mode and telemetry. The agent steps no longer set `GOOSE_PROVIDER`, `GOOSE_MODE` or `GOOSE_TELEMETRY_ENABLED` ([flok-ai/agent-images#36](https://github.com/flok-ai/agent-images/pull/36)). The smoke test still overrides the provider with `vercel_ai_gateway`.
 - Pin each agent step's image in `agent-images.versions.yaml`, resolve its digest in ACR at apply time, and record workflow version and agent turn caps on each run ([#47](https://github.com/flok-ai/workflows/issues/47)). Set ACR for `make resolve-versions` and `make update-workflow`. Deploy [platform-services#110](https://github.com/flok-ai/platform-services/issues/110) first.
 - The reviewer step's shell fetches and verifies the plan, issue and diff into `/workspace` and posts the review. The reviewer recipe works only on those files, so it can run on frozen inputs ([#42](https://github.com/flok-ai/workflows/issues/42)). The input and output files are a contract, documented in the README.
 
