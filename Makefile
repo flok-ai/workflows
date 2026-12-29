@@ -7,26 +7,30 @@ override_params = PLANNER_MODEL CODER_MODEL REVIEWER_MODEL CODER_FIX_MODEL \
 # PLANNER_MAX_TURNS=80 becomes -p planner_max_turns='80'.
 override_args = $(strip $(foreach v,$(override_params),$(if $(strip $($(v))),-p $(shell echo $(v) | tr A-Z a-z)='$($(v))')))
 
-.PHONY: help update-workflow submit-workflow
+# Stamped on every run's foreman call. Print it with: make workflows-version
+export WORKFLOWS_VERSION := $(shell git describe --tags --always --dirty)
+
+.PHONY: help workflows-version update-workflow submit-workflow
 
 help:
 	@printf '%s\n' \
 	  'make update-workflow                    Render, stamp, lint, and apply every workflow and shared step' \
+	  'make workflows-version                  Print the version stamped on runs (git describe)' \
 	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [template=name]' \
 	  '                                      Submit and watch a workflow run' \
 	  'Turn limit overrides: PLANNER_MAX_TURNS, CODER_MAX_TURNS, REVIEWER_MAX_TURNS, CODER_FIX_MAX_TURNS' \
 	  'template defaults to factory-v1. Unset overrides keep the defaults from defaults.env and values.env.'
 
-# Renders the root bundle, then sets each foreman call's workflows-version from git describe.
+workflows-version:
+	@echo $(WORKFLOWS_VERSION)
+
+# Renders the root bundle, then sets each foreman call's workflows-version.
+# Each line runs in its own shell and make stops at the first failure.
 update-workflow:
-	@mkdir -p tmp-manifests && \
-	  work=$$(mktemp -d) && \
-	  trap 'rm -rf "$$work"' EXIT && \
-	  export WORKFLOWS_VERSION=$$(git describe --tags --always --dirty) && \
-	  kubectl kustomize . > "$$work/raw.yaml" && \
-	  yq --from-file scripts/stamp-workflows.yq "$$work/raw.yaml" > tmp-manifests/manifests.yaml && \
-	  unstamped=$$(yq --from-file scripts/check-template-stamps.yq tmp-manifests/manifests.yaml) && \
-	  { [ -z "$$unstamped" ] || { printf '%s\n' "$$unstamped" >&2; exit 1; }; }
+	mkdir -p tmp-manifests
+	kubectl kustomize . > tmp-manifests/unstamped.yaml
+	yq --from-file scripts/stamp-workflows.yq tmp-manifests/unstamped.yaml > tmp-manifests/manifests.yaml
+	yq eval-all --from-file scripts/check-template-stamps.yq tmp-manifests/manifests.yaml > /dev/null
 	argo lint --offline tmp-manifests/manifests.yaml
 	kubectl apply -f tmp-manifests/manifests.yaml
 
