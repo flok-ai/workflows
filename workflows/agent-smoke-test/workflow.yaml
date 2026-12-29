@@ -1,3 +1,5 @@
+# Agent images (image: "") and flok-ai.com/agent-image annotations are filled from
+# AGENT_BASE_IMAGE in ../../defaults.env at render time; see replacements.yaml.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
@@ -23,6 +25,8 @@ spec:
       metadata:
         labels:
           azure.workload.identity/use: "true"
+        annotations:
+          flok-ai.com/agent-image: ""
       # Argo mirrors main mounts into wait. Keep the token in main.
       podSpecPatch: |
         containers:
@@ -45,7 +49,7 @@ spec:
                   expirationSeconds: 600
                   path: token
       container:
-        image: agent-base:apply-time
+        image: ""
         # Argo's command replaces the image ENTRYPOINT, so call the entrypoint
         # explicitly. It maps /mnt/agent-secrets/* to environment variables.
         command: [/usr/local/bin/agent-entrypoint]

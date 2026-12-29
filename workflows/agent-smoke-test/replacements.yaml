@@ -1,0 +1,28 @@
+# Copies each key of values-agent-smoke-test into WorkflowTemplate agent-smoke-test.
+# The root kustomization.yaml builds values-agent-smoke-test from defaults.env and values.env.
+# Every agent container runs AGENT_BASE_IMAGE.
+- source:
+    kind: ConfigMap
+    name: values-agent-smoke-test
+    fieldPath: data.AGENT_BASE_IMAGE
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: agent-smoke-test
+      fieldPaths:
+        - spec.templates.[name=smoke-test].container.image
+# Platform-services reads the image from this annotation until flok-ai/platform-services#129.
+# The part after the registry host: agent-base:<tag>.
+- source:
+    kind: ConfigMap
+    name: values-agent-smoke-test
+    fieldPath: data.AGENT_BASE_IMAGE
+    options:
+      delimiter: /
+      index: 1
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: agent-smoke-test
+      fieldPaths:
+        - spec.templates.[name=smoke-test].metadata.annotations.flok-ai\.com/agent-image

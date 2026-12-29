@@ -64,6 +64,16 @@ configMapGenerator:
     behavior: merge
     envs:
       - workflows/factory-v1/values.env
+  - name: values-agent-smoke-test
+    envs:
+      - defaults.env
+    options:
+      annotations:
+        config.kubernetes.io/local-config: "true"
+  - name: values-agent-smoke-test
+    behavior: merge
+    envs:
+      - workflows/agent-smoke-test/values.env
 generatorOptions:
   # Argo templates mount these by name; Kustomize cannot update names inside them.
   disableNameSuffixHash: true
@@ -71,3 +81,4 @@ generatorOptions:
 replacements:
   - path: workflows/poc/replacements.yaml
   - path: workflows/factory-v1/replacements.yaml
+  - path: workflows/agent-smoke-test/replacements.yaml

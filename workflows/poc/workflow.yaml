@@ -1,3 +1,5 @@
+# Agent images (image: "") and flok-ai.com/agent-image annotations are filled from
+# AGENT_BASE_IMAGE in ../../defaults.env at render time; see replacements.yaml.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
@@ -118,6 +120,7 @@ spec:
         annotations:
           azure.workload.identity/skip-containers: "init;wait;clone-repository"
           flok-ai.com/model: "{{workflow.parameters.planner_model}}"
+          flok-ai.com/agent-image: ""
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -165,7 +168,7 @@ spec:
                   path: token
       initContainers:
         - name: clone-repository
-          image: agent-base:apply-time
+          image: ""
           workingDir: /workspace
           command: [sh, -c]
           args:
@@ -214,7 +217,7 @@ spec:
             seccompProfile:
               type: RuntimeDefault
       container:
-        image: agent-base:apply-time
+        image: ""
         workingDir: /workspace
         command: [sh, -c]
         # Reserved exit codes: 78 = precondition failed, 143 = ended by SIGTERM.
@@ -290,6 +293,7 @@ spec:
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
           flok-ai.com/model: "{{workflow.parameters.coder_model}}"
+          flok-ai.com/agent-image: ""
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -339,7 +343,7 @@ spec:
                   expirationSeconds: 600
                   path: token
       container:
-        image: agent-base:apply-time
+        image: ""
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
@@ -412,6 +416,7 @@ spec:
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
           flok-ai.com/model: "{{workflow.parameters.reviewer_model}}"
+          flok-ai.com/agent-image: ""
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -459,7 +464,7 @@ spec:
                   expirationSeconds: 600
                   path: token
       container:
-        image: agent-base:apply-time
+        image: ""
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
@@ -522,6 +527,7 @@ spec:
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
           flok-ai.com/model: "{{workflow.parameters.coder_fix_model}}"
+          flok-ai.com/agent-image: ""
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -564,7 +570,7 @@ spec:
                   expirationSeconds: 600
                   path: token
       container:
-        image: agent-base:apply-time
+        image: ""
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
