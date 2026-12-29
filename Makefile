@@ -2,8 +2,15 @@ template ?= factory-v1
 
 # Per-run overrides. Only the ones you set are passed to argo submit; every other
 # parameter keeps its default from defaults.env and workflows/<template>/values.env.
-override_params = PLANNER_MODEL CODER_MODEL REVIEWER_MODEL CODER_FIX_MODEL \
-  PLANNER_MAX_TURNS CODER_MAX_TURNS REVIEWER_MAX_TURNS CODER_FIX_MAX_TURNS
+override_params = \
+  PLANNER_MODEL \
+  PLANNER_MAX_TURNS \
+  CODER_MODEL \
+  CODER_MAX_TURNS \
+  REVIEWER_MODEL \
+  REVIEWER_MAX_TURNS \
+  CODER_FIX_MODEL \
+  CODER_FIX_MAX_TURNS
 # PLANNER_MAX_TURNS=80 becomes -p planner_max_turns='80'.
 override_args = $(strip $(foreach v,$(override_params),$(if $(strip $($(v))),-p $(shell echo $(v) | tr A-Z a-z)='$($(v))')))
 
