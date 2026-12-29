@@ -28,11 +28,22 @@ workflows-version:
 # Each line runs in its own shell and make stops at the first failure.
 update-workflow:
 	mkdir -p tmp-manifests
+
 	kubectl kustomize . > tmp-manifests/unstamped.yaml
-	yq --from-file scripts/stamp-workflows.yq tmp-manifests/unstamped.yaml > tmp-manifests/manifests.yaml
-	yq eval-all --from-file scripts/check-template-stamps.yq tmp-manifests/manifests.yaml > /dev/null
-	argo lint --offline tmp-manifests/manifests.yaml
-	kubectl apply -f tmp-manifests/manifests.yaml
+
+	yq \
+	  --from-file scripts/stamp-workflows.yq \
+	  tmp-manifests/unstamped.yaml > tmp-manifests/manifests.yaml
+
+	yq eval-all \
+	  --from-file scripts/check-template-stamps.yq \
+	  tmp-manifests/manifests.yaml > /dev/null
+
+	argo lint \
+      --offline tmp-manifests/manifests.yaml
+
+	kubectl apply \
+	  -f tmp-manifests/manifests.yaml
 
 submit-workflow:
 	$(if $(strip $(REPOSITORY)),,$(error REPOSITORY is required))
@@ -41,4 +52,5 @@ submit-workflow:
 	  -p repository='$(REPOSITORY)' \
 	  -p issue='$(ISSUE)' \
 	  $(override_args) \
-	  --watch --log
+	  --watch \
+	  --log
