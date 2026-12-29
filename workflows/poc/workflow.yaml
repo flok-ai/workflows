@@ -19,22 +19,24 @@ spec:
     parameters:
       - name: repository
       - name: issue
+      # Defaults come from defaults.env and values.env at render time. Kustomize
+      # overwrites each "" and keeps it a string, which Argo's full CRD schema requires.
       - name: planner_model
-        value: openai/gpt-5.2-codex
+        value: ""
       - name: coder_model
-        value: openai/gpt-5.2-codex
+        value: ""
       - name: reviewer_model
-        value: openai/gpt-5.2-codex
+        value: ""
       - name: coder_fix_model
-        value: openai/gpt-5.2-codex
+        value: ""
       - name: planner_max_turns
-        value: "60"
+        value: ""
       - name: coder_max_turns
-        value: "150"
+        value: ""
       - name: reviewer_max_turns
-        value: "50"
+        value: ""
       - name: coder_fix_max_turns
-        value: "100"
+        value: ""
   templates:
     - name: poc
       steps:

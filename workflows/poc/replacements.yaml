@@ -1,0 +1,83 @@
+# Copies each key of values-poc into WorkflowTemplate poc.
+# The root kustomization.yaml builds values-poc from defaults.env and values.env.
+# Each target needs value: "" in workflow.yaml so the result stays a string.
+- source:
+    kind: ConfigMap
+    name: values-poc
+    fieldPath: data.PLANNER_MODEL
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: poc
+      fieldPaths:
+        - spec.arguments.parameters.[name=planner_model].value
+- source:
+    kind: ConfigMap
+    name: values-poc
+    fieldPath: data.PLANNER_MAX_TURNS
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: poc
+      fieldPaths:
+        - spec.arguments.parameters.[name=planner_max_turns].value
+- source:
+    kind: ConfigMap
+    name: values-poc
+    fieldPath: data.CODER_MODEL
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: poc
+      fieldPaths:
+        - spec.arguments.parameters.[name=coder_model].value
+- source:
+    kind: ConfigMap
+    name: values-poc
+    fieldPath: data.CODER_MAX_TURNS
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: poc
+      fieldPaths:
+        - spec.arguments.parameters.[name=coder_max_turns].value
+- source:
+    kind: ConfigMap
+    name: values-poc
+    fieldPath: data.REVIEWER_MODEL
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: poc
+      fieldPaths:
+        - spec.arguments.parameters.[name=reviewer_model].value
+- source:
+    kind: ConfigMap
+    name: values-poc
+    fieldPath: data.REVIEWER_MAX_TURNS
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: poc
+      fieldPaths:
+        - spec.arguments.parameters.[name=reviewer_max_turns].value
+- source:
+    kind: ConfigMap
+    name: values-poc
+    fieldPath: data.CODER_FIX_MODEL
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: poc
+      fieldPaths:
+        - spec.arguments.parameters.[name=coder_fix_model].value
+- source:
+    kind: ConfigMap
+    name: values-poc
+    fieldPath: data.CODER_FIX_MAX_TURNS
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: poc
+      fieldPaths:
+        - spec.arguments.parameters.[name=coder_fix_max_turns].value

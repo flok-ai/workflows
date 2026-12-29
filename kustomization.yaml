@@ -42,6 +42,32 @@ configMapGenerator:
     literals:
       - GIT_USER_NAME=julieio-goose
       - GIT_USER_EMAIL=me+goose@julie.io
+  # Workflow parameter values, render-time only: local-config keeps them off the cluster.
+  # values-<workflow> starts from defaults.env; keys in the workflow's values.env override it.
+  - name: values-poc
+    envs:
+      - defaults.env
+    options:
+      annotations:
+        config.kubernetes.io/local-config: "true"
+  - name: values-poc
+    behavior: merge
+    envs:
+      - workflows/poc/values.env
+  - name: values-factory-v1
+    envs:
+      - defaults.env
+    options:
+      annotations:
+        config.kubernetes.io/local-config: "true"
+  - name: values-factory-v1
+    behavior: merge
+    envs:
+      - workflows/factory-v1/values.env
 generatorOptions:
   # Argo templates mount these by name; Kustomize cannot update names inside them.
   disableNameSuffixHash: true
+# Each workflow's rules for copying values-<workflow> into its WorkflowTemplate.
+replacements:
+  - path: workflows/poc/replacements.yaml
+  - path: workflows/factory-v1/replacements.yaml

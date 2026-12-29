@@ -1,5 +1,5 @@
 # factory-v1: the actively developed issue-to-PR loop. POC runs alongside it unchanged.
-# Tune models and turn limits in values.env. Where each setting lives: README.md.
+# Tune models and turn limits in ../../defaults.env or values.env. Where each setting lives: README.md.
 # &name marks a reusable block at its first use; *name inserts a copy of it.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
@@ -29,8 +29,8 @@ spec:
       # Supplied with every run.
       - name: repository
       - name: issue
-      # Defaults come from values.env at render time. Kustomize overwrites
-      # each "" and keeps it a string, which Argo's full CRD schema requires.
+      # Defaults come from defaults.env and values.env at render time. Kustomize
+      # overwrites each "" and keeps it a string, which Argo's full CRD schema requires.
       - name: planner_model
         value: ""
       - name: coder_model
