@@ -8,7 +8,7 @@
 Install `kubectl`, `argo`, and Mike Farah `yq` v4 for rendering and applying.
 
 ```sh
-make update-workflow template=poc   # one workflow; template defaults to factory-v1
+make update-workflow TEMPLATE=poc   # one workflow; TEMPLATE defaults to factory-v1
 make update-all-workflows           # every workflow, shared step and ConfigMap
 ```
 
@@ -90,7 +90,7 @@ flowchart LR
   outcome --> reporter["run-reporter onExit"]
 ```
 
-Run from this repository root. After applying the [workflow bundle](#deploying-workflow-templates), start a run with `make submit-workflow`. The `template` variable defaults to `factory-v1`; set `template=poc` for the other workflow.
+Run from this repository root. After applying the [workflow bundle](#deploying-workflow-templates), start a run with `make submit-workflow`. The `TEMPLATE` variable defaults to `factory-v1`; set `TEMPLATE=poc` for the other workflow.
 
 ```sh
 make submit-workflow REPOSITORY=julie-ng/aks-architect-ai ISSUE='<real-issue-number>'

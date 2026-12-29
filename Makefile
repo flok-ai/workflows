@@ -1,7 +1,7 @@
-template ?= factory-v1
+TEMPLATE ?= factory-v1
 
 # Per-run overrides. Only the ones you set are passed to argo submit; every other
-# parameter keeps its default from defaults.env and workflows/<template>/values.env.
+# parameter keeps its default from defaults.env and workflows/<name>/values.env.
 override_params = \
   PLANNER_MODEL \
   PLANNER_MAX_TURNS \
@@ -21,13 +21,13 @@ export WORKFLOWS_VERSION := $(shell git describe --tags --always --dirty)
 
 help:
 	@printf '%s\n' \
-	  'make update-workflow [template=name]    Render, stamp and lint the bundle, then apply only that workflow' \
+	  'make update-workflow [TEMPLATE=name]    Render, stamp and lint the bundle, then apply only that workflow' \
 	  'make update-all-workflows               Render, stamp and lint the bundle, then apply every workflow, shared step and ConfigMap' \
 	  'make workflows-version                  Print the version stamped on runs (git describe)' \
-	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [template=name]' \
+	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [TEMPLATE=name]' \
 	  '                                      Submit and watch a workflow run' \
 	  'Turn limit overrides: PLANNER_MAX_TURNS, CODER_MAX_TURNS, REVIEWER_MAX_TURNS, CODER_FIX_MAX_TURNS' \
-	  'template defaults to factory-v1. Unset overrides keep the defaults from defaults.env and values.env.'
+	  'TEMPLATE defaults to factory-v1. Unset overrides keep the defaults from defaults.env and values.env.'
 
 workflows-version:
 	@echo $(WORKFLOWS_VERSION)
@@ -52,17 +52,17 @@ render-workflows:
 	  --offline \
 	  tmp-manifests/manifests.yaml
 
-# Applies only the $(template) WorkflowTemplate. Shared steps and ConfigMaps
+# Applies only the $(TEMPLATE) WorkflowTemplate. Shared steps and ConfigMaps
 # are left as they are; use update-all-workflows to change those.
 update-workflow: render-workflows
-	$(if $(wildcard workflows/$(template)/workflow.yaml),,$(error No workflow named '$(template)' in workflows/))
+	$(if $(wildcard workflows/$(TEMPLATE)/workflow.yaml),,$(error No workflow named '$(TEMPLATE)' in workflows/))
 
 	yq -e \
-	  'select(.kind == "WorkflowTemplate" and .metadata.name == "$(template)")' \
-	  tmp-manifests/manifests.yaml > tmp-manifests/$(template).yaml
+	  'select(.kind == "WorkflowTemplate" and .metadata.name == "$(TEMPLATE)")' \
+	  tmp-manifests/manifests.yaml > tmp-manifests/$(TEMPLATE).yaml
 
 	kubectl apply \
-	  -f tmp-manifests/$(template).yaml
+	  -f tmp-manifests/$(TEMPLATE).yaml
 
 # Applies every workflow, the shared steps and the shared ConfigMaps.
 update-all-workflows: render-workflows
@@ -72,7 +72,7 @@ update-all-workflows: render-workflows
 submit-workflow:
 	$(if $(strip $(REPOSITORY)),,$(error REPOSITORY is required))
 	$(if $(strip $(ISSUE)),,$(error ISSUE is required))
-	argo submit --from 'workflowtemplate/$(template)' -n agents \
+	argo submit --from 'workflowtemplate/$(TEMPLATE)' -n agents \
 	  -p repository='$(REPOSITORY)' \
 	  -p issue='$(ISSUE)' \
 	  $(override_args) \

@@ -14,7 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Pin every agent image by its immutable ACR tag with `AGENT_BASE_IMAGE` in `defaults.env`, and record the workflow version and agent turn caps on each run ([#47](https://github.com/flok-ai/workflows/issues/47)). `make resolve-versions`, apply-time digests and the `ACR` variable are gone. Deploy [platform-services#110](https://github.com/flok-ai/platform-services/issues/110) first.
 - Rename `initial-release` to `poc`. Platform-services records new runs with workflow type `poc`.
 - One folder per workflow under `workflows/`, with shared `steps/`, `scripts/`, `recipes/` and `defaults.env` at the root. Each workflow overrides defaults in its own `values.env`. `make submit-workflow` passes only the overrides you set.
-- `make update-workflow` applies only the WorkflowTemplate named by `template` (default `factory-v1`). `make update-all-workflows` applies every workflow, the shared steps and the shared ConfigMaps.
+- `make update-workflow` applies only the WorkflowTemplate named by `TEMPLATE` (default `factory-v1`). `make update-all-workflows` applies every workflow, the shared steps and the shared ConfigMaps.
 - The reviewer step's shell fetches and verifies the plan, issue and diff into `/workspace` and posts the review. The reviewer recipe works only on those files, so it can run on frozen inputs ([#42](https://github.com/flok-ai/workflows/issues/42)). The input and output files are a contract, documented in the README.
 
 ### Added
