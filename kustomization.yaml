@@ -2,10 +2,15 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: agents
 resources:
-  - templates/foreman.yaml
-  - templates/run-reporter.yaml
-  - templates/initial-release.yaml
-  - templates/agent-smoke-test.yaml
+  # Shared steps, called from workflows with templateRef.
+  - steps/foreman.yaml
+  - steps/run-reporter.yaml
+  # Each workflow folder builds its own template and ConfigMaps.
+  - workflows/poc
+  - workflows/factory-v1
+  - workflows/agent-smoke-test
+# Shared ConfigMaps. A workflow folder cannot read files outside itself,
+# so ConfigMaps built from scripts/ and recipes/ are generated here.
 configMapGenerator:
   - name: foreman-scripts
     files:
@@ -23,12 +28,20 @@ configMapGenerator:
     files:
       - scripts/report-step.ts
       - scripts/reviewer.sh
-  - name: initial-release-recipes
+  # Shared by every workflow until one diverges; see workflows/AGENTS.md.
+  - name: recipes
     files:
       - recipes/planner.yaml
       - recipes/coder.yaml
       - recipes/reviewer.yaml
       - recipes/coder-fix.yaml
+  - name: agent-env
+    literals:
+      - GH_TOKEN_BROKER_URL=http://github-broker.github-broker.svc.cluster.local/v1/github-token
+  - name: agent-git-identity
+    literals:
+      - GIT_USER_NAME=julieio-goose
+      - GIT_USER_EMAIL=me+goose@julie.io
 generatorOptions:
-  # The mount lives inside an Argo template, outside Kustomize's Pod references.
+  # Argo templates mount these by name; Kustomize cannot update names inside them.
   disableNameSuffixHash: true

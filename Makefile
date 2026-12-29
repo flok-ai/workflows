@@ -6,9 +6,10 @@ PLANNER_MAX_TURNS ?= 60
 CODER_MAX_TURNS ?= 150
 REVIEWER_MAX_TURNS ?= 50
 CODER_FIX_MAX_TURNS ?= 100
-template ?= initial-release
+template ?= factory-v1
 
-bundle_initial-release := .
+bundle_poc := .
+bundle_factory-v1 := .
 
 export ACR
 
@@ -21,7 +22,7 @@ help:
 	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [template=name]' \
 	  '                                      Submit and watch a workflow run' \
 	  'Turn limit overrides: PLANNER_MAX_TURNS, CODER_MAX_TURNS, REVIEWER_MAX_TURNS, CODER_FIX_MAX_TURNS' \
-	  'template defaults to initial-release. Updates support the initial-release bundle.' \
+	  'template defaults to factory-v1. Updates apply the whole bundle.' \
 	  'Set ACR to your registry host ending in .azurecr.io for resolve-versions and update-workflow.' \
 	  'Each model defaults to openai/gpt-5.2-codex.'
 

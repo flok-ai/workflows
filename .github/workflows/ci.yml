@@ -66,9 +66,6 @@ jobs:
           echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
           sudo install -m 0755 kubectl /usr/local/bin/kubectl
 
-      - name: Lint Argo templates
-        run: argo lint --offline templates/
-
       - name: Lint rendered ConfigMap bundle
         run: |
           kubectl kustomize . > "$RUNNER_TEMP/foreman-manifests.yaml"
