@@ -40,7 +40,8 @@ update-workflow:
 	  tmp-manifests/manifests.yaml > /dev/null
 
 	argo lint \
-      --offline tmp-manifests/manifests.yaml
+	  --offline \
+	  tmp-manifests/manifests.yaml
 
 	kubectl apply \
 	  -f tmp-manifests/manifests.yaml
