@@ -1,12 +1,11 @@
-PLANNER_MODEL ?= openai/gpt-5.2-codex
-CODER_MODEL ?= openai/gpt-5.2-codex
-REVIEWER_MODEL ?= openai/gpt-5.2-codex
-CODER_FIX_MODEL ?= openai/gpt-5.2-codex
-PLANNER_MAX_TURNS ?= 60
-CODER_MAX_TURNS ?= 150
-REVIEWER_MAX_TURNS ?= 50
-CODER_FIX_MAX_TURNS ?= 100
 template ?= factory-v1
+
+# Per-run overrides. Only the ones you set are passed to argo submit; every other
+# parameter keeps its default from defaults.env and workflows/<template>/values.env.
+override_params = PLANNER_MODEL CODER_MODEL REVIEWER_MODEL CODER_FIX_MODEL \
+  PLANNER_MAX_TURNS CODER_MAX_TURNS REVIEWER_MAX_TURNS CODER_FIX_MAX_TURNS
+# PLANNER_MAX_TURNS=80 becomes -p planner_max_turns='80'.
+override_args = $(strip $(foreach v,$(override_params),$(if $(strip $($(v))),-p $(shell echo $(v) | tr A-Z a-z)='$($(v))')))
 
 .PHONY: help update-workflow submit-workflow
 
@@ -16,8 +15,7 @@ help:
 	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [template=name]' \
 	  '                                      Submit and watch a workflow run' \
 	  'Turn limit overrides: PLANNER_MAX_TURNS, CODER_MAX_TURNS, REVIEWER_MAX_TURNS, CODER_FIX_MAX_TURNS' \
-	  'template defaults to factory-v1.' \
-	  'Each model defaults to openai/gpt-5.2-codex.'
+	  'template defaults to factory-v1. Unset overrides keep the defaults from defaults.env and values.env.'
 
 # Renders the root bundle, then sets each foreman call's workflows-version from git describe.
 update-workflow:
@@ -38,12 +36,5 @@ submit-workflow:
 	argo submit --from 'workflowtemplate/$(template)' -n agents \
 	  -p repository='$(REPOSITORY)' \
 	  -p issue='$(ISSUE)' \
-	  -p planner_model='$(PLANNER_MODEL)' \
-	  -p coder_model='$(CODER_MODEL)' \
-	  -p reviewer_model='$(REVIEWER_MODEL)' \
-	  -p coder_fix_model='$(CODER_FIX_MODEL)' \
-	  -p planner_max_turns='$(PLANNER_MAX_TURNS)' \
-	  -p coder_max_turns='$(CODER_MAX_TURNS)' \
-	  -p reviewer_max_turns='$(REVIEWER_MAX_TURNS)' \
-	  -p coder_fix_max_turns='$(CODER_FIX_MAX_TURNS)' \
+	  $(override_args) \
 	  --watch --log
