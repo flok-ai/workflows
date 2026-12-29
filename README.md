@@ -8,10 +8,14 @@
 Install `kubectl`, `argo`, and Mike Farah `yq` v4 for rendering and applying.
 
 ```sh
-make update-workflow
+make update-workflow template=poc   # one workflow; template defaults to factory-v1
+make update-all-workflows           # every workflow, shared step and ConfigMap
 ```
 
-`make update-workflow` renders the root bundle: every workflow in `workflows/`, the shared steps in `steps/`, and the recipe and script ConfigMaps. It sets the foreman's workflows version from `git describe --tags --always --dirty` and checks that stamp before linting and applying. Applying updates every workflow at once.
+Both targets render the whole root bundle: every workflow in `workflows/`, the shared steps in `steps/`, and the recipe and script ConfigMaps. They set the foreman's workflows version from `git describe --tags --always --dirty` and check that stamp before linting.
+
+- `make update-workflow` then applies only that workflow's WorkflowTemplate. Other workflows, the shared steps and the shared ConfigMaps stay as they are on the cluster.
+- `make update-all-workflows` applies everything. Use it for the first apply on a cluster and when a shared part changed: a recipe, a step, a script or `defaults.env`. Values from `defaults.env` are copied into each WorkflowTemplate, so `make update-workflow` brings a new value to that one workflow only.
 
 | Setting | Where |
 |---|---|
@@ -24,7 +28,7 @@ make update-workflow
 > [!IMPORTANT]
 > Agent-images Git release tags use a `v` prefix, as in `v0.4.0`. ACR image tags use the bare version, as in `agent-base:0.4.0`. Use the ACR tag in `defaults.env`.
 
-To bump the image, update `AGENT_BASE_IMAGE` in a PR and apply from merged `main`. Then submit one run and check that the viewer shows the workflows version, turn caps, declared image, and the image ID of the tag.
+To bump the image, update `AGENT_BASE_IMAGE` in a PR and run `make update-all-workflows` from merged `main`. Then submit one run and check that the viewer shows the workflows version, turn caps, declared image, and the image ID of the tag.
 
 ## Templates
 

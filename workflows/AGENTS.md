@@ -2,7 +2,7 @@
 
 ## How workflows are wired
 
-- Render and apply only from the repository root: `kubectl kustomize .` or `make update-workflow`. A workflow folder rendered alone keeps its `""` placeholders, which looks valid and is wrong.
+- Render and apply only from the repository root: `kubectl kustomize .`, `make update-workflow` or `make update-all-workflows`. `make update-workflow` applies only one WorkflowTemplate; changes to shared steps, recipes, scripts or ConfigMaps need `make update-all-workflows`. A workflow folder rendered alone keeps its `""` placeholders, which looks valid and is wrong.
 - The root `kustomization.yaml` bundles the shared parts (`steps/`, `scripts/`, `recipes/`, `agent-env`, `agent-git-identity`) and each `workflows/<name>/` folder.
 - A kustomization reads files only inside its own folder. Shared files live at the root, and the root generates their ConfigMaps.
 - Do not use `--load-restrictor LoadRestrictionsNone`, Kustomize components or `nameSuffix`. Don't use a mechanism that is broader than the problem.

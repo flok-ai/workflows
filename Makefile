@@ -17,11 +17,12 @@ override_args = $(strip $(foreach v,$(override_params),$(if $(strip $($(v))),-p 
 # Stamped on every run's foreman call. Print it with: make workflows-version
 export WORKFLOWS_VERSION := $(shell git describe --tags --always --dirty)
 
-.PHONY: help workflows-version update-workflow submit-workflow
+.PHONY: help workflows-version render-workflows update-workflow update-all-workflows submit-workflow
 
 help:
 	@printf '%s\n' \
-	  'make update-workflow                    Render, stamp, lint, and apply every workflow and shared step' \
+	  'make update-workflow [template=name]    Render, stamp and lint the bundle, then apply only that workflow' \
+	  'make update-all-workflows               Render, stamp and lint the bundle, then apply every workflow, shared step and ConfigMap' \
 	  'make workflows-version                  Print the version stamped on runs (git describe)' \
 	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [template=name]' \
 	  '                                      Submit and watch a workflow run' \
@@ -31,9 +32,10 @@ help:
 workflows-version:
 	@echo $(WORKFLOWS_VERSION)
 
-# Renders the root bundle, then sets each foreman call's workflows-version.
+# Renders, stamps, checks and lints the whole root bundle into tmp-manifests/manifests.yaml.
 # Each line runs in its own shell and make stops at the first failure.
-update-workflow:
+render-workflows:
+	$(if $(strip $(WORKFLOWS_VERSION)),,$(error WORKFLOWS_VERSION is empty; is git describe working?))
 	mkdir -p tmp-manifests
 
 	kubectl kustomize . > tmp-manifests/unstamped.yaml
@@ -50,6 +52,20 @@ update-workflow:
 	  --offline \
 	  tmp-manifests/manifests.yaml
 
+# Applies only the $(template) WorkflowTemplate. Shared steps and ConfigMaps
+# are left as they are; use update-all-workflows to change those.
+update-workflow: render-workflows
+	$(if $(wildcard workflows/$(template)/workflow.yaml),,$(error No workflow named '$(template)' in workflows/))
+
+	yq -e \
+	  'select(.kind == "WorkflowTemplate" and .metadata.name == "$(template)")' \
+	  tmp-manifests/manifests.yaml > tmp-manifests/$(template).yaml
+
+	kubectl apply \
+	  -f tmp-manifests/$(template).yaml
+
+# Applies every workflow, the shared steps and the shared ConfigMaps.
+update-all-workflows: render-workflows
 	kubectl apply \
 	  -f tmp-manifests/manifests.yaml
 
