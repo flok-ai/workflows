@@ -6,6 +6,10 @@
 - Put properties on separate lines in multi-property objects and types; expand longer arrays for review. Preserve short, simple lists.
 - Run `npm ci` to install development tooling, `npm run lint` to check, and `npm run lint:fix` to apply ESLint style fixes. Runtime scripts remain dependency-free.
 
+## Workflows and Kustomize
+
+- Shared parts live at the root (`defaults.env`, `steps/`, `scripts/`, `recipes/`); each workflow lives in `workflows/<name>/`. Wiring, values and naming rules: [workflows/AGENTS.md](workflows/AGENTS.md).
+
 ## Shared instructions
 
 Read and follow these alongside this repo’s project-specific instructions. Explicit project-specific exceptions override shared defaults; otherwise both apply.

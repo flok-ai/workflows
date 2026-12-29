@@ -5,30 +5,32 @@
 > [!IMPORTANT]
 > Deploy [platform-services#110](https://github.com/flok-ai/platform-services/issues/110) before applying this bundle. The older create-run API rejects the new foreman fields.
 
-Use an Azure CLI login with read access to ACR. Install `kubectl`, `argo`, and Mike Farah `yq` v4 for rendering and applying.
+Install `kubectl`, `argo`, and Mike Farah `yq` v4 for rendering and applying.
 
 ```sh
-export ACR='myregistry.azurecr.io'
-make resolve-versions
 make update-workflow
 ```
 
-`make resolve-versions` prints the workflows version from `git describe --tags --always --dirty` and each agent step's image, tag, and ACR digest. It fails if an agent step lacks a configured image or if ACR cannot resolve a tag. It makes no cluster changes.
+`make update-workflow` renders the root bundle: every workflow in `workflows/`, the shared steps in `steps/`, and the recipe and script ConfigMaps. It sets the foreman's workflows version from `git describe --tags --always --dirty` and checks that stamp before linting and applying. Applying updates every workflow at once.
 
-`make update-workflow` renders the workflow templates, recipes, TypeScript scripts and Goose provider configuration. It stamps the foreman's workflow type and workflows version, sets each agent step's image to `<acr>/<image>@<digest>`, and sets its `flok-ai.com/agent-image` annotation to `<image>:<tag>`. The update verifies the stamps before linting and applying the bundle.
+| Setting | Where |
+|---|---|
+| Agent image, model and turn limit per step | [`defaults.env`](defaults.env) for every workflow; `workflows/<name>/values.env` for keys that differ in one workflow |
+| How values reach each template | `workflows/<name>/replacements.yaml`; see [workflows/AGENTS.md](workflows/AGENTS.md) |
+| One run only | `make submit-workflow` variables such as `CODER_MAX_TURNS` |
+
+`AGENT_BASE_IMAGE` pins every agent container by tag, as in `aisdlctb1fcr.azurecr.io/agent-base:0.6.0`. ACR tags are immutable. The same value sets each agent pod's `flok-ai.com/agent-image` annotation to `agent-base:<tag>`.
 
 > [!IMPORTANT]
-> Agent-images Git release tags use a `v` prefix, as in `v0.4.0`. ACR image tags use the bare version, as in `agent-base:0.4.0`. Use the ACR tag in [`agent-images.versions.yaml`](agent-images.versions.yaml).
+> Agent-images Git release tags use a `v` prefix, as in `v0.4.0`. ACR image tags use the bare version, as in `agent-base:0.4.0`. Use the ACR tag in `defaults.env`.
 
-Each agent step has an entry under `steps`, including `smoke-test`. An empty entry (`{}`) inherits both `image` and `tag` from `defaults`. Set either field on a step to override it. The four initial-release keys match `stepModels`. This file is maintained in the workflows repository and consumed at apply time.
-
-To bump the image, update the default or step-specific tag in a PR. Verify it with `make resolve-versions` and apply from merged `main`. After both deployments, submit one run and check that the viewer shows the workflows version, turn caps, declared image, and an image ID whose digest matches the resolved digest.
+To bump the image, update `AGENT_BASE_IMAGE` in a PR and apply from merged `main`. Then submit one run and check that the viewer shows the workflows version, turn caps, declared image, and the image ID of the tag.
 
 ## Templates
 
 ### `agent-smoke-test`
 
-[`templates/agent-smoke-test.yaml`](templates/agent-smoke-test.yaml) runs the `agent-base` image as ServiceAccount `planner`. Its secrets are mounted from Key Vault through the `planner-secrets` SecretProviderClass. It executes the image's `smoke-test` recipe with goose against the real model, to check that the image, Argo, workload identity, Key Vault and the AI gateway work together.
+[`workflows/agent-smoke-test/workflow.yaml`](workflows/agent-smoke-test/workflow.yaml) runs the `agent-base` image as ServiceAccount `planner`. Its secrets are mounted from Key Vault through the `planner-secrets` SecretProviderClass. It executes the image's `smoke-test` recipe with goose against the real model, to check that the image, Argo, workload identity, Key Vault and the AI gateway work together.
 
 The [workflow bundle](#deploying-workflow-templates) applies the smoke test template.
 
@@ -48,7 +50,7 @@ The run succeeds when the step log shows the model's report of the smoke test ou
 
 ### `foreman`
 
-[`templates/foreman.yaml`](templates/foreman.yaml) registers the run with one `POST /api/runs`. It sends the stamped workflow type and workflows version, the repository and issue number, and the model and turn cap for each of the four agent steps. Platform-services uses each pod’s model annotation for cost calculations. The script logs the returned run ID and exposes it as the `run-id` output parameter.
+[`steps/foreman.yaml`](steps/foreman.yaml) registers the run with one `POST /api/runs`. It sends the stamped workflow type and workflows version, the repository and issue number, and the model and turn cap for each of the four agent steps. Platform-services uses each pod’s model annotation for cost calculations. The script logs the returned run ID and exposes it as the `run-id` output parameter.
 
 The rendered caller passes `workflow-type` and `workflows-version` as literals to `templateRef: {name: foreman, template: foreman}`. The repository, issue, models and turn caps come from workflow parameters. The template-level identity, mount and deadline travel with the reference. Node 24 runs [`scripts/foreman.ts`](scripts/foreman.ts) from a ConfigMap with native type stripping and no runtime npm dependencies.
 
@@ -70,9 +72,9 @@ Argo mirrors main mounts under `/mainctrfs`. Each template’s `podSpecPatch` re
 
 Coordinate deployment and template application with the [ADR-017 cutover](https://github.com/flok-ai/flok/issues/41). Submit workflows only after platform-services and the templates have both switched.
 
-### `initial-release`: issue to PR
+### `poc` and `factory-v1`: issue to PR
 
-[`templates/initial-release.yaml`](templates/initial-release.yaml) runs the reusable `foreman/foreman` step, then planner, coder, reviewer and, when the reviewer requests changes, one coder-fix pod. Requires the deployed platform-services run API, the reviewer CSI class (`reviewer-secrets`), the [planner/coder CSI classes](https://github.com/flok-ai/infrastructure#planner-and-coder-secret-mounts-18-26), and the published [agent-base runtime entrypoint](https://github.com/flok-ai/agent-images#runtime-secrets-and-git-setup). The target repository must have `main` and the flok GitHub App installed. The App pushes task branches and opens pull requests. The `julieio-goose` account authors and signs commits, so its public signing key must be registered. The account needs no push access. The configured email, `me+goose@julie.io`, matches the verified email on that account's public GPG key (checked 2026-11-11).
+[`workflows/poc/workflow.yaml`](workflows/poc/workflow.yaml), formerly `initial-release`, and [`workflows/factory-v1/workflow.yaml`](workflows/factory-v1/workflow.yaml) run the same steps with the same recipes, scripts, models and image, so evals can compare them before factory-v1 diverges. Platform-services records each under its own workflow type. Each workflow runs the reusable `foreman/foreman` step, then planner, coder, reviewer and, when the reviewer requests changes, one coder-fix pod. Requires the deployed platform-services run API, the reviewer CSI class (`reviewer-secrets`), the [planner/coder CSI classes](https://github.com/flok-ai/infrastructure#planner-and-coder-secret-mounts-18-26), and the published [agent-base runtime entrypoint](https://github.com/flok-ai/agent-images#runtime-secrets-and-git-setup). The target repository must have `main` and the flok GitHub App installed. The App pushes task branches and opens pull requests. The `julieio-goose` account authors and signs commits, so its public signing key must be registered. The account needs no push access. The configured email, `me+goose@julie.io`, matches the verified email on that account's public GPG key (checked 2026-11-11).
 
 ```mermaid
 flowchart LR
@@ -84,11 +86,13 @@ flowchart LR
   outcome --> reporter["run-reporter onExit"]
 ```
 
-Run from this repository root. After applying the [workflow bundle](#deploying-workflow-templates), start a run with `make submit-workflow`. The `template` variable defaults to `initial-release`.
+Run from this repository root. After applying the [workflow bundle](#deploying-workflow-templates), start a run with `make submit-workflow`. The `template` variable defaults to `factory-v1`; set `template=poc` for the other workflow.
 
 ```sh
 make submit-workflow REPOSITORY=julie-ng/aks-architect-ai ISSUE='<real-issue-number>'
 ```
+
+Defaults come from [`defaults.env`](defaults.env) and the workflow's `values.env`. Make passes only the overrides you set.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -109,9 +113,9 @@ Each step passes its limit to `goose run --max-turns`. Recipe `settings.max_turn
 
 All four agent steps use `vercel_ai_gateway_cached`, the `agent-base` default provider from 0.6.0 ([flok-ai/agent-images#36](https://github.com/flok-ai/agent-images/pull/36)). The image also defaults `GOOSE_MODE=auto` and `GOOSE_TELEMETRY_ENABLED=false`, so steps set only `GOOSE_MODEL`. The provider definition is baked into `agent-base` from 0.5.0 ([flok-ai/agent-images#31](https://github.com/flok-ai/agent-images/issues/31)); this repository no longer keeps a copy. It enables [Vercel AI Gateway automatic prompt caching](https://vercel.com/docs/ai-gateway/models-and-providers/automatic-caching) for the Claude models it lists. Unlisted Claude models still run without prompt caching. OpenAI models continue to use their native prompt caching.
 
-Every model used by `initial-release` must be declared in that file, or goose can fall back to a 128,000-token context limit. Adding a model is an agent-images change and release, then a bump in `agent-images.versions.yaml`. To try a model before that, mount a provider file at `/home/goose/.config/goose/custom_providers/vercel_ai_gateway_cached.json` in the steps of that run; it replaces the baked file. Do not keep an override as the default.
+Every model used by the workflows must be declared in that file, or goose can fall back to a 128,000-token context limit. Adding a model is an agent-images change and release, then a bump of `AGENT_BASE_IMAGE` in `defaults.env`. To try a model before that, mount a provider file at `/home/goose/.config/goose/custom_providers/vercel_ai_gateway_cached.json` in the steps of that run; it replaces the baked file. Do not keep an override as the default.
 
-Live validation is pending. With a low gateway spend limit, run `initial-release` using one listed Claude model for a step that makes multiple model calls. Check the step transcript for cache writes on the first call and cache reads on later calls. Confirm both totals are positive in the corresponding `steps` row. Run with the default `openai/gpt-5.2-codex` models and confirm the workflow completes and still reports cache reads. Check the resolved 400,000-token context limit in the Goose logs if available. On a comparable long run, check that Goose keeps as much history before compaction as it did with the built-in provider.
+Live validation is pending. With a low gateway spend limit, run a workflow using one listed Claude model for a step that makes multiple model calls. Check the step transcript for cache writes on the first call and cache reads on later calls. Confirm both totals are positive in the corresponding `steps` row. Run with the default `openai/gpt-5.2-codex` models and confirm the workflow completes and still reports cache reads. Check the resolved 400,000-token context limit in the Goose logs if available. On a comparable long run, check that Goose keeps as much history before compaction as it did with the built-in provider.
 
 #### Agent execution
 
@@ -156,7 +160,7 @@ Deadlines are 180 seconds for foreman, 300 each for planner and reviewer, 540 ea
 
 #### Run outcome
 
-[`templates/run-reporter.yaml`](templates/run-reporter.yaml) runs as the `onExit` handler after the initial-release entrypoint finishes, including when an agent fails or the workflow reaches its deadline. It has its own 60-second pod deadline and uses the `run-reporter` ServiceAccount with a projected platform-services token. The trusted Node 24 container uses its read-only GitHub broker role and the gateway key from the `run-reporter-secrets` CSI class. The credential mounts are in `main`, and Azure workload identity injection skips `init` and `wait`.
+[`steps/run-reporter.yaml`](steps/run-reporter.yaml) runs as the `onExit` handler after the workflow entrypoint finishes, including when an agent fails or the workflow reaches its deadline. It has its own 60-second pod deadline and uses the `run-reporter` ServiceAccount with a projected platform-services token. The trusted Node 24 container uses its read-only GitHub broker role and the gateway key from the `run-reporter-secrets` CSI class. The credential mounts are in `main`, and Azure workload identity injection skips `init` and `wait`.
 
 [`scripts/run-reporter.ts`](scripts/run-reporter.ts) posts Argo’s status, duration in seconds, the coder’s global PR URL and up to 50 failures to `/api/runs/report`. It limits each failure message to 2,000 characters. A missing coder output becomes a null PR URL. The reporter treats HTTP 409 as already recorded and surfaces other failures in Argo. Its logs contain only short status lines.
 
@@ -194,13 +198,12 @@ Requires Node.js 24/npm for linting, kubectl (with Kustomize), and Argo CLI 4.1.
 npm ci
 npm run lint
 npm test
-kubectl kustomize . > /tmp/foreman-manifests.yaml
-argo lint --offline templates/
-argo lint --offline /tmp/foreman-manifests.yaml
+kubectl kustomize . > /tmp/manifests.yaml
+argo lint --offline /tmp/manifests.yaml
 git diff --check
 ```
 
-[CI](.github/workflows/ci.yml) runs `npm run lint`, `npm test`, and Argo 4.1.6 offline lint on source templates and the rendered Kustomize bundle for pull requests to `main`, pushes to `main`, and manual runs.
+[CI](.github/workflows/ci.yml) runs `npm run lint`, `npm test`, and Argo 4.1.6 offline lint on the rendered Kustomize bundle for pull requests to `main`, pushes to `main`, and manual runs.
 
 Use `npm run lint:fix` to apply style fixes. [`eslint.config.mjs`](eslint.config.mjs) requires braces for every conditional/loop body, one property per line in multi-property objects and TypeScript types, and one element per line in arrays with three or more elements or multiline elements. Short lists stay compact.
 
@@ -212,6 +215,7 @@ ESLint checks code style; Argo lint and rendering check manifest structure only.
 
 | Date | Decision and reasoning |
 | --- | --- |
+| 2026-12-29 | Organize the repository as Kustomize variants: shared `steps/`, `scripts/`, `recipes/` and `defaults.env` at the root, one folder per workflow. `initial-release` becomes `poc`, and `factory-v1` runs alongside it for eval comparisons. Workflows share everything until one diverges; then only the diverging file is copied into its folder. The root merges `defaults.env` and each `values.env`, so no build needs `--load-restrictor LoadRestrictionsNone`. Agent images are pinned by immutable ACR tag instead of an apply-time digest. |
 | 2026-12-17 | #67: Clone in a planner init container using the same pinned image and broker authentication. The main container gets a read-only checkout and reports preparation failures before invoking Goose. Live verification is pending for mount enforcement, read-only Git commands, artifact uploads and the planner transcript. |
 | 2026-12-17 | #55: Enrich the final report with PR context in the exit handler so it is available after a reviewer failure. Give the broker, GitHub and gateway requests a shared 20-second deadline to leave time for the platform report. Live credential placement and reporting remain unverified. |
 | 2026-12-17 | #52: Use a tool-free gateway request for issue summaries with the configured Haiku 5.5 model pinned to the EU. Read GitHub over its issue REST endpoint to keep Foreman on the existing dependency-free Node image. Omit unreadable issue context because the platform API accepts an optional object. Preserve the title when only the summary fails. Live routing and pod credential placement remain unverified. |

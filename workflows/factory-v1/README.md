@@ -1,17 +1,16 @@
-# Argo Workflow Templates
+# factory-v1
 
-## factory-v0 (preview)
+[`workflow.yaml`](workflow.yaml) is the actively developed issue-to-PR workflow. It runs the same steps as [`poc`](../poc/workflow.yaml) with the same recipes, scripts, models and image, so the two can be compared in evals before factory-v1 diverges.
 
-[`factory.v0.yaml`](factory.v0.yaml) is the successor to `initial-release`, which stays functionally as is. It is not in `kustomization.yaml` yet, so `make update-workflow` does not apply it.
-
-### Where settings live
+## Where settings live
 
 | Setting | Where |
 |---|---|
-| Model and turn limit per step | [`factory.v0.defaults.yaml`](factory.v0.defaults.yaml), copied into the workflow parameters by Kustomize using [`factory.v0.replacements.yaml`](../factory.v0.replacements.yaml) |
+| Model and turn limit per step, agent image | [`../../defaults.env`](../../defaults.env), overridden per workflow in [`values.env`](values.env). Copied into the template by [`replacements.yaml`](replacements.yaml); see [../AGENTS.md](../AGENTS.md). |
 | `GOOSE_PROVIDER`, `GOOSE_MODE`, `GOOSE_TELEMETRY_ENABLED` | `agent-base` image defaults from 0.6.0 |
-| `GH_TOKEN_BROKER_URL` | ConfigMap `agent-env`, loaded by every agent container |
-| `GIT_USER_NAME`, `GIT_USER_EMAIL` | ConfigMap `agent-git-identity`, loaded by planner, coder and coder-fix. The reviewer never commits. |
+| `GH_TOKEN_BROKER_URL` | ConfigMap `agent-env` from the root `kustomization.yaml`, loaded by every agent container |
+| `GIT_USER_NAME`, `GIT_USER_EMAIL` | ConfigMap `agent-git-identity` from the root `kustomization.yaml`, loaded by planner, coder and coder-fix. The reviewer never commits. |
+| Recipes, `reviewer.sh`, `report-step.ts` | Shared ConfigMaps `recipes` and `agent-scripts`, from the root `recipes/` and `scripts/` |
 | `runAsNonRoot`, `runAsUser`, `runAsGroup`, `seccompProfile` | Pod level, `spec.securityContext`. Containers keep only `allowPrivilegeEscalation` and `capabilities`, which Kubernetes allows only per container. |
 | `executor`, `automountServiceAccountToken` | Workflow level only, also set by the controller's `workflowDefaults` |
 
@@ -19,29 +18,12 @@ Each step still sets its own service account, deadline, secret provider class, `
 
 Repeated volumes, mounts and environment variables use YAML anchors. `&name` marks a block where it first appears, in the planner or coder template. `*name` later inserts a copy of that block. Anchors resolve when the file is parsed, so the rendered template contains every block in full.
 
-### Override for a single run
+## Override for a single run
 
-List only the parameters that change; the rest keep their defaults.
+Pass only the parameters that change; the rest keep their defaults.
 
 ```sh
-argo submit --from workflowtemplate/factory-v0 --parameter-file try.yaml
+make submit-workflow REPOSITORY=owner/repo ISSUE=n CODER_MAX_TURNS=200
 ```
 
-### Before factory-v0 can be applied
-
-- Generate the two ConfigMaps in `kustomization.yaml`:
-
-  ```yaml
-  - name: agent-env
-    literals:
-      - GH_TOKEN_BROKER_URL=http://github-broker.github-broker.svc.cluster.local/v1/github-token
-  - name: agent-git-identity
-    literals:
-      - GIT_USER_NAME=julieio-goose
-      - GIT_USER_EMAIL=me+goose@julie.io
-  ```
-
-- Add `factory.v0.yaml`, the defaults file and the replacements to the bundle.
-- Pass only the overrides you set from `make submit-workflow`.
-- Fail `make update-workflow` when a parameter default renders empty.
-- Check a generated pod: pod-level `runAsUser: 1000` also applies to Argo's `init` and `wait` containers.
+Open item: check a generated pod to confirm that pod-level `runAsUser: 1000` also applies to Argo's `init` and `wait` containers.
