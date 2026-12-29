@@ -1,64 +1,80 @@
-PLANNER_MODEL ?= openai/gpt-5.2-codex
-CODER_MODEL ?= openai/gpt-5.2-codex
-REVIEWER_MODEL ?= openai/gpt-5.2-codex
-CODER_FIX_MODEL ?= openai/gpt-5.2-codex
-PLANNER_MAX_TURNS ?= 60
-CODER_MAX_TURNS ?= 150
-REVIEWER_MAX_TURNS ?= 50
-CODER_FIX_MAX_TURNS ?= 100
-template ?= initial-release
+TEMPLATE ?= factory-v1
 
-bundle_initial-release := .
+# Per-run overrides. Only the ones you set are passed to argo submit; every other
+# parameter keeps its default from defaults.env and workflows/<name>/values.env.
+override_params = \
+  PLANNER_MODEL \
+  PLANNER_MAX_TURNS \
+  CODER_MODEL \
+  CODER_MAX_TURNS \
+  REVIEWER_MODEL \
+  REVIEWER_MAX_TURNS \
+  CODER_FIX_MODEL \
+  CODER_FIX_MAX_TURNS
+# PLANNER_MAX_TURNS=80 becomes -p planner_max_turns='80'.
+override_args = $(strip $(foreach v,$(override_params),$(if $(strip $($(v))),-p $(shell echo $(v) | tr A-Z a-z)='$($(v))')))
 
-export ACR
+# Stamped on every run's foreman call. Print it with: make workflows-version
+export WORKFLOWS_VERSION := $(shell git describe --tags --always --dirty)
 
-.PHONY: help resolve-versions update-workflow submit-workflow
+.PHONY: help workflows-version render-workflows update-workflow update-all-workflows submit-workflow
 
 help:
 	@printf '%s\n' \
-	  'make resolve-versions                  Print the workflows version and each agent step image, tag, and digest' \
-	  'make update-workflow [template=name]    Resolve versions, render, lint, and apply the template bundle' \
-	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [template=name]' \
+	  'make update-workflow [TEMPLATE=name]    Render, stamp and lint the bundle, then apply only that workflow' \
+	  'make update-all-workflows               Render, stamp and lint the bundle, then apply every workflow, shared step and ConfigMap' \
+	  'make workflows-version                  Print the version stamped on runs (git describe)' \
+	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [PLANNER_MODEL=model] [CODER_MODEL=model] [REVIEWER_MODEL=model] [CODER_FIX_MODEL=model] [TEMPLATE=name]' \
 	  '                                      Submit and watch a workflow run' \
 	  'Turn limit overrides: PLANNER_MAX_TURNS, CODER_MAX_TURNS, REVIEWER_MAX_TURNS, CODER_FIX_MAX_TURNS' \
-	  'template defaults to initial-release. Updates support the initial-release bundle.' \
-	  'Set ACR to your registry host ending in .azurecr.io for resolve-versions and update-workflow.' \
-	  'Each model defaults to openai/gpt-5.2-codex.'
+	  'TEMPLATE defaults to factory-v1. Unset overrides keep the defaults from defaults.env and values.env.'
 
-resolve-versions:
-	$(if $(bundle_$(template)),,$(error No Kustomize bundle configured for template '$(template)'))
-	@work=$$(mktemp -d) && \
-	  trap 'rm -rf "$$work"' EXIT && \
-	  kubectl kustomize '$(bundle_$(template))' > "$$work/raw.yaml" && \
-	  sh scripts/resolve-versions.sh "$$ACR" "$$work/raw.yaml" > "$$work/versions.yaml" && \
-	  cat "$$work/versions.yaml"
+workflows-version:
+	@echo $(WORKFLOWS_VERSION)
 
-update-workflow:
-	$(if $(bundle_$(template)),,$(error No Kustomize bundle configured for template '$(template)'))
-	@mkdir -p tmp-manifests && \
-	  work=$$(mktemp -d) && \
-	  trap 'rm -rf "$$work"' EXIT && \
-	  export RESOLVED_VERSIONS="$$work/versions.yaml" && \
-	  kubectl kustomize '$(bundle_$(template))' > "$$work/raw.yaml" && \
-	  sh scripts/resolve-versions.sh "$$ACR" "$$work/raw.yaml" > "$$RESOLVED_VERSIONS" && \
-	  yq --from-file scripts/stamp-workflows.yq "$$work/raw.yaml" > tmp-manifests/$(template)-manifests.yaml && \
-	  unstamped=$$(yq --from-file scripts/check-template-stamps.yq tmp-manifests/$(template)-manifests.yaml) && \
-	  { [ -z "$$unstamped" ] || { printf '%s\n' "$$unstamped" >&2; exit 1; }; }
-	argo lint --offline tmp-manifests/$(template)-manifests.yaml
-	kubectl apply -f tmp-manifests/$(template)-manifests.yaml
+# Renders, stamps, checks and lints the whole root bundle into tmp-manifests/manifests.yaml.
+# Each line runs in its own shell and make stops at the first failure.
+render-workflows:
+	$(if $(strip $(WORKFLOWS_VERSION)),,$(error WORKFLOWS_VERSION is empty; is git describe working?))
+	mkdir -p tmp-manifests
+
+	kubectl kustomize . > tmp-manifests/unstamped.yaml
+
+	yq \
+	  --from-file scripts/stamp-workflows.yq \
+	  tmp-manifests/unstamped.yaml > tmp-manifests/manifests.yaml
+
+	yq eval-all \
+	  --from-file scripts/check-template-stamps.yq \
+	  tmp-manifests/manifests.yaml > /dev/null
+
+	argo lint \
+	  --offline \
+	  tmp-manifests/manifests.yaml
+
+# Applies only the $(TEMPLATE) WorkflowTemplate. Shared steps and ConfigMaps
+# are left as they are; use update-all-workflows to change those.
+update-workflow: render-workflows
+	$(if $(wildcard workflows/$(TEMPLATE)/workflow.yaml),,$(error No workflow named '$(TEMPLATE)' in workflows/))
+
+	yq -e \
+	  'select(.kind == "WorkflowTemplate" and .metadata.name == "$(TEMPLATE)")' \
+	  tmp-manifests/manifests.yaml > tmp-manifests/$(TEMPLATE).yaml
+
+	kubectl apply \
+	  -f tmp-manifests/$(TEMPLATE).yaml
+
+# Applies every workflow, the shared steps and the shared ConfigMaps.
+update-all-workflows: render-workflows
+	kubectl apply \
+	  -f tmp-manifests/manifests.yaml
 
 submit-workflow:
 	$(if $(strip $(REPOSITORY)),,$(error REPOSITORY is required))
 	$(if $(strip $(ISSUE)),,$(error ISSUE is required))
-	argo submit --from 'workflowtemplate/$(template)' -n agents \
+	argo submit --from 'workflowtemplate/$(TEMPLATE)' -n agents \
 	  -p repository='$(REPOSITORY)' \
 	  -p issue='$(ISSUE)' \
-	  -p planner_model='$(PLANNER_MODEL)' \
-	  -p coder_model='$(CODER_MODEL)' \
-	  -p reviewer_model='$(REVIEWER_MODEL)' \
-	  -p coder_fix_model='$(CODER_FIX_MODEL)' \
-	  -p planner_max_turns='$(PLANNER_MAX_TURNS)' \
-	  -p coder_max_turns='$(CODER_MAX_TURNS)' \
-	  -p reviewer_max_turns='$(REVIEWER_MAX_TURNS)' \
-	  -p coder_fix_max_turns='$(CODER_FIX_MAX_TURNS)' \
-	  --watch --log
+	  $(override_args) \
+	  --watch \
+	  --log

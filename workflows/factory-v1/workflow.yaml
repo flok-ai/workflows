@@ -1,0 +1,498 @@
+# factory-v1: the actively developed issue-to-PR loop. POC runs alongside it unchanged.
+# Tune models and turn limits in ../../defaults.env or values.env. Where each setting lives: README.md.
+# Agent images (image: "") and flok-ai.com/agent-image annotations are filled from
+# AGENT_BASE_IMAGE in ../../defaults.env at render time; see replacements.yaml.
+# &name marks a reusable block at its first use; *name inserts a copy of it.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: factory-v1
+  namespace: agents
+spec:
+  entrypoint: factory-v1
+  onExit: report-run
+  serviceAccountName: planner
+  automountServiceAccountToken: false
+  executor:
+    serviceAccountName: argo-executor
+  # Applies to every container in each pod, including Argo's init and wait.
+  securityContext:
+    fsGroup: 1000
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  activeDeadlineSeconds: 1020
+  ttlStrategy:
+    secondsAfterCompletion: 3600
+  arguments:
+    parameters:
+      # Supplied with every run.
+      - name: repository
+      - name: issue
+      # Defaults come from defaults.env and values.env at render time. Kustomize
+      # overwrites each "" and keeps it a string, which Argo's full CRD schema requires.
+      - name: planner_model
+        value: ""
+      - name: coder_model
+        value: ""
+      - name: reviewer_model
+        value: ""
+      - name: coder_fix_model
+        value: ""
+      - name: planner_max_turns
+        value: ""
+      - name: coder_max_turns
+        value: ""
+      - name: reviewer_max_turns
+        value: ""
+      - name: coder_fix_max_turns
+        value: ""
+  templates:
+    - name: factory-v1
+      steps:
+        - - name: foreman
+            templateRef:
+              name: foreman
+              template: foreman
+            arguments:
+              parameters:
+                # Stamped as literal arguments by make update-workflow.
+                - name: workflow-type
+                  value: factory-v1
+                - name: workflows-version
+                  value: ""
+                - name: repository
+                  value: "{{workflow.parameters.repository}}"
+                - name: issue
+                  value: "{{workflow.parameters.issue}}"
+                - name: planner_model
+                  value: "{{workflow.parameters.planner_model}}"
+                - name: coder_model
+                  value: "{{workflow.parameters.coder_model}}"
+                - name: reviewer_model
+                  value: "{{workflow.parameters.reviewer_model}}"
+                - name: coder_fix_model
+                  value: "{{workflow.parameters.coder_fix_model}}"
+                - name: planner_max_turns
+                  value: "{{workflow.parameters.planner_max_turns}}"
+                - name: coder_max_turns
+                  value: "{{workflow.parameters.coder_max_turns}}"
+                - name: reviewer_max_turns
+                  value: "{{workflow.parameters.reviewer_max_turns}}"
+                - name: coder_fix_max_turns
+                  value: "{{workflow.parameters.coder_fix_max_turns}}"
+        - - name: planner
+            template: planner
+        - - name: coder
+            template: coder
+        - - name: reviewer
+            template: reviewer
+            arguments:
+              parameters:
+                - name: pr-url
+                  value: "{{steps.coder.outputs.parameters.pr-url}}"
+        - - name: coder-fix
+            template: coder-fix
+            when: "{{steps.reviewer.outputs.parameters.verdict}} == changes_requested"
+            arguments:
+              parameters:
+                - name: pr-url
+                  value: "{{steps.coder.outputs.parameters.pr-url}}"
+    - name: report-run
+      steps:
+        - - name: run-reporter
+            templateRef:
+              name: run-reporter
+              template: run-reporter
+            arguments:
+              parameters:
+                - name: repository
+                  value: "{{workflow.parameters.repository}}"
+                - name: status
+                  value: "{{workflow.status}}"
+                - name: duration
+                  value: "{{workflow.duration}}"
+                - name: failures
+                  value: "{{workflow.failures}}"
+                - name: pr-url
+                  value: "{{workflow.outputs.parameters.pr-url}}"
+
+    # Planner: defines the shared anchors used by the agent steps below.
+    - name: planner
+      serviceAccountName: planner
+      activeDeadlineSeconds: 300
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait;clone-repository"
+          flok-ai.com/model: "{{workflow.parameters.planner_model}}"
+          flok-ai.com/agent-image: ""
+          flok-ai.com/repo: "{{workflow.parameters.repository}}"
+      # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
+      # Planner also removes its read-only checkout from wait.
+      podSpecPatch: |
+        containers:
+          - name: wait
+            volumeMounts:
+              - mountPath: /mainctrfs/workspace/repository
+                $patch: delete
+              - mountPath: /mainctrfs/mnt/agent-secrets
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/platform-services
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/broker
+                $patch: delete
+      volumes:
+        # Anchors below are defined once here and reused by reference in later steps.
+        - &agent-scripts-volume
+          name: agent-scripts
+          configMap:
+            name: agent-scripts
+        - &recipes-volume
+          name: recipes
+          configMap:
+            name: recipes
+        - &workspace-volume
+          name: workspace
+          emptyDir: {}
+        - name: repository
+          emptyDir: {}
+        - name: agent-secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: planner-secrets
+        - &broker-token-volume
+          name: broker-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: token-broker
+                  expirationSeconds: 600
+                  path: token
+        - &platform-services-token-volume
+          name: platform-services-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: platform-services
+                  expirationSeconds: 600
+                  path: token
+      initContainers:
+        - name: clone-repository
+          image: ""
+          workingDir: /workspace
+          command: [sh, -c]
+          args:
+            - |
+              date -u +%Y-%m-%dT%H:%M:%SZ > /workspace/.planner-started-at
+              /usr/local/bin/agent-entrypoint sh -s <<'PREPARE'
+              if ! refs=$(gh api "repos/$TASK_REPOSITORY/git/matching-refs/heads/agent/$TASK_ISSUE-" 2>/dev/null) ||
+                 ! count=$(printf '%s' "$refs" | jq -er 'if type == "array" then length else error("Expected refs") end' 2>/dev/null); then
+                printf 'Failed to check for existing task branches\n'
+                exit 1
+              fi
+              if [ "$count" -gt 0 ]; then
+                printf 'Precondition failed: a branch agent/%s-… already exists\n' "$TASK_ISSUE"
+                exit 78
+              fi
+              if ! gh repo clone "$TASK_REPOSITORY" /workspace/repository -- --branch main; then
+                printf 'Failed to clone the planner checkout\n'
+                exit 1
+              fi
+              PREPARE
+              # Let main report the preparation outcome even when cloning fails.
+              printf '%s\n' "$?" > /workspace/.planner-prepare-exit-code
+          envFrom:
+            - &agent-env
+              configMapRef:
+                name: agent-env
+          env:
+            - &task-repository-env
+              name: TASK_REPOSITORY
+              value: "{{workflow.parameters.repository}}"
+            - &task-issue-env
+              name: TASK_ISSUE
+              value: "{{workflow.parameters.issue}}"
+          volumeMounts:
+            - &workspace-mount
+              name: workspace
+              mountPath: /workspace
+            - name: repository
+              mountPath: /workspace/repository
+            - &broker-token-mount
+              name: broker-token
+              mountPath: /var/run/secrets/broker
+              readOnly: true
+          securityContext: &container-security
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+      container:
+        image: ""
+        workingDir: /workspace
+        command: [sh, -c]
+        # Reserved exit codes: 78 = precondition failed, 143 = ended by SIGTERM.
+        args:
+          - |
+            started_at=$(cat /workspace/.planner-started-at)
+            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143 planner; exit 143' TERM
+            exit_code=$(cat /workspace/.planner-prepare-exit-code) || exit_code=1
+            if [ "$exit_code" = 0 ]; then
+              /usr/local/bin/agent-entrypoint goose run --name step --recipe /recipes/planner.yaml --max-turns "$STEP_MAX_TURNS" &&
+                test -f /workspace/.plan-uploaded
+              exit_code=$?
+            fi
+            node /scripts/report-step.ts "$started_at" "$exit_code" planner
+            exit "$exit_code"
+        envFrom:
+          - *agent-env
+          - &git-identity
+            configMapRef:
+              name: agent-git-identity
+        env:
+          - *task-repository-env
+          - *task-issue-env
+          - name: GOOSE_MODEL
+            value: "{{workflow.parameters.planner_model}}"
+          - name: STEP_MAX_TURNS
+            value: "{{workflow.parameters.planner_max_turns}}"
+          # The checkout is read-only; skip Git's optional index refresh writes.
+          - name: GIT_OPTIONAL_LOCKS
+            value: "0"
+        volumeMounts:
+          - &agent-scripts-mount
+            name: agent-scripts
+            mountPath: /scripts
+            readOnly: true
+          # subPath avoids ConfigMap symlinks, which Goose refuses to open.
+          - name: recipes
+            mountPath: /recipes/planner.yaml
+            subPath: planner.yaml
+            readOnly: true
+          - *workspace-mount
+          - name: repository
+            mountPath: /workspace/repository
+            readOnly: true
+          - &agent-secrets-mount
+            name: agent-secrets
+            mountPath: /mnt/agent-secrets
+            readOnly: true
+          - &platform-services-token-mount
+            name: platform-services-token
+            mountPath: /var/run/secrets/platform-services
+            readOnly: true
+          - *broker-token-mount
+        securityContext: *container-security
+
+    - name: coder
+      serviceAccountName: coder
+      activeDeadlineSeconds: 540
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/model: "{{workflow.parameters.coder_model}}"
+          flok-ai.com/agent-image: ""
+          flok-ai.com/repo: "{{workflow.parameters.repository}}"
+      # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
+      # Shared by coder, reviewer and coder-fix.
+      podSpecPatch: &credential-wait-patch |
+        containers:
+          - name: wait
+            volumeMounts:
+              - mountPath: /mainctrfs/mnt/agent-secrets
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/platform-services
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/broker
+                $patch: delete
+      outputs:
+        parameters:
+          - name: pr-url
+            globalName: pr-url
+            valueFrom:
+              path: /workspace/.pr-url
+              default: ""
+      volumes:
+        - *agent-scripts-volume
+        - *recipes-volume
+        - *workspace-volume
+        - &coder-secrets-volume
+          name: agent-secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: coder-secrets
+        - *broker-token-volume
+        - *platform-services-token-volume
+      container:
+        image: ""
+        workingDir: /workspace
+        # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
+        command: [/usr/local/bin/agent-entrypoint]
+        # By convention, 143 means ended by SIGTERM.
+        args:
+          - sh
+          - -c
+          - |
+            started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143 coder; exit 143' TERM
+            goose run --name step --recipe /recipes/coder.yaml --max-turns "$STEP_MAX_TURNS" && test -s /workspace/.pr-url
+            exit_code=$?
+            node /scripts/report-step.ts "$started_at" "$exit_code" coder
+            exit "$exit_code"
+        envFrom:
+          - *agent-env
+          - *git-identity
+        env:
+          - *task-repository-env
+          - *task-issue-env
+          - name: GOOSE_MODEL
+            value: "{{workflow.parameters.coder_model}}"
+          - name: STEP_MAX_TURNS
+            value: "{{workflow.parameters.coder_max_turns}}"
+        volumeMounts:
+          - *agent-scripts-mount
+          # subPath avoids ConfigMap symlinks, which Goose refuses to open.
+          - name: recipes
+            mountPath: /recipes/coder.yaml
+            subPath: coder.yaml
+            readOnly: true
+          - *workspace-mount
+          - *agent-secrets-mount
+          - *platform-services-token-mount
+          - *broker-token-mount
+        securityContext: *container-security
+
+    - name: reviewer
+      inputs:
+        parameters:
+          - name: pr-url
+      serviceAccountName: reviewer
+      activeDeadlineSeconds: 300
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/model: "{{workflow.parameters.reviewer_model}}"
+          flok-ai.com/agent-image: ""
+          flok-ai.com/repo: "{{workflow.parameters.repository}}"
+      podSpecPatch: *credential-wait-patch
+      outputs:
+        parameters:
+          - name: verdict
+            valueFrom:
+              path: /workspace/.review-verdict
+      volumes:
+        - *agent-scripts-volume
+        - *recipes-volume
+        - *workspace-volume
+        - name: agent-secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: reviewer-secrets
+        - *broker-token-volume
+        - *platform-services-token-volume
+      container:
+        image: ""
+        workingDir: /workspace
+        # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
+        command: [/usr/local/bin/agent-entrypoint]
+        args: [sh, /scripts/reviewer.sh]
+        # No git identity: the reviewer never commits.
+        envFrom:
+          - *agent-env
+        env:
+          - *task-repository-env
+          - *task-issue-env
+          - &task-pr-url-env
+            name: TASK_PR_URL
+            value: "{{inputs.parameters.pr-url}}"
+          - name: GOOSE_MODEL
+            value: "{{workflow.parameters.reviewer_model}}"
+          - name: STEP_MAX_TURNS
+            value: "{{workflow.parameters.reviewer_max_turns}}"
+        volumeMounts:
+          - *agent-scripts-mount
+          # subPath avoids ConfigMap symlinks, which Goose refuses to open.
+          - name: recipes
+            mountPath: /recipes/reviewer.yaml
+            subPath: reviewer.yaml
+            readOnly: true
+          - *workspace-mount
+          - *agent-secrets-mount
+          - *platform-services-token-mount
+          - *broker-token-mount
+        securityContext: *container-security
+
+    - name: coder-fix
+      inputs:
+        parameters:
+          - name: pr-url
+      serviceAccountName: coder
+      activeDeadlineSeconds: 540
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/model: "{{workflow.parameters.coder_fix_model}}"
+          flok-ai.com/agent-image: ""
+          flok-ai.com/repo: "{{workflow.parameters.repository}}"
+      podSpecPatch: *credential-wait-patch
+      volumes:
+        - *agent-scripts-volume
+        - *recipes-volume
+        - *workspace-volume
+        - *coder-secrets-volume
+        - *broker-token-volume
+        - *platform-services-token-volume
+      container:
+        image: ""
+        workingDir: /workspace
+        # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
+        command: [/usr/local/bin/agent-entrypoint]
+        # By convention, 143 means ended by SIGTERM.
+        args:
+          - sh
+          - -c
+          - |
+            started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            trap 'trap "" TERM; node /scripts/report-step.ts "$started_at" 143; exit 143' TERM
+            goose run --name step --recipe /recipes/coder-fix.yaml --max-turns "$STEP_MAX_TURNS" && test -s /workspace/.fix-pushed
+            exit_code=$?
+            node /scripts/report-step.ts "$started_at" "$exit_code"
+            exit "$exit_code"
+        envFrom:
+          - *agent-env
+          - *git-identity
+        env:
+          - *task-repository-env
+          - *task-issue-env
+          - *task-pr-url-env
+          - name: GOOSE_MODEL
+            value: "{{workflow.parameters.coder_fix_model}}"
+          - name: STEP_MAX_TURNS
+            value: "{{workflow.parameters.coder_fix_max_turns}}"
+        volumeMounts:
+          - *agent-scripts-mount
+          # subPath avoids ConfigMap symlinks, which Goose refuses to open.
+          - name: recipes
+            mountPath: /recipes/coder-fix.yaml
+            subPath: coder-fix.yaml
+            readOnly: true
+          - *workspace-mount
+          - *agent-secrets-mount
+          - *platform-services-token-mount
+          - *broker-token-mount
+        securityContext: *container-security

@@ -1,10 +1,12 @@
+# Agent images (image: "") and flok-ai.com/agent-image annotations are filled from
+# AGENT_BASE_IMAGE in ../../defaults.env at render time; see replacements.yaml.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
-  name: initial-release
+  name: poc
   namespace: agents
 spec:
-  entrypoint: initial-release
+  entrypoint: poc
   onExit: report-run
   serviceAccountName: planner
   automountServiceAccountToken: false
@@ -19,24 +21,26 @@ spec:
     parameters:
       - name: repository
       - name: issue
+      # Defaults come from defaults.env and values.env at render time. Kustomize
+      # overwrites each "" and keeps it a string, which Argo's full CRD schema requires.
       - name: planner_model
-        value: openai/gpt-5.2-codex
+        value: ""
       - name: coder_model
-        value: openai/gpt-5.2-codex
+        value: ""
       - name: reviewer_model
-        value: openai/gpt-5.2-codex
+        value: ""
       - name: coder_fix_model
-        value: openai/gpt-5.2-codex
+        value: ""
       - name: planner_max_turns
-        value: "60"
+        value: ""
       - name: coder_max_turns
-        value: "150"
+        value: ""
       - name: reviewer_max_turns
-        value: "50"
+        value: ""
       - name: coder_fix_max_turns
-        value: "100"
+        value: ""
   templates:
-    - name: initial-release
+    - name: poc
       steps:
         - - name: foreman
             templateRef:
@@ -46,7 +50,7 @@ spec:
               parameters:
                 # Stamped as literal arguments by make update-workflow.
                 - name: workflow-type
-                  value: initial-release
+                  value: poc
                 - name: workflows-version
                   value: ""
                 - name: repository
@@ -116,6 +120,7 @@ spec:
         annotations:
           azure.workload.identity/skip-containers: "init;wait;clone-repository"
           flok-ai.com/model: "{{workflow.parameters.planner_model}}"
+          flok-ai.com/agent-image: ""
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -136,7 +141,7 @@ spec:
             name: agent-scripts
         - name: recipes
           configMap:
-            name: initial-release-recipes
+            name: recipes
         - name: workspace
           emptyDir: {}
         - name: repository
@@ -163,7 +168,7 @@ spec:
                   path: token
       initContainers:
         - name: clone-repository
-          image: agent-base:apply-time
+          image: ""
           workingDir: /workspace
           command: [sh, -c]
           args:
@@ -186,9 +191,10 @@ spec:
               PREPARE
               # Let main report the preparation outcome even when cloning fails.
               printf '%s\n' "$?" > /workspace/.planner-prepare-exit-code
+          envFrom:
+            - configMapRef:
+                name: agent-env
           env:
-            - name: GH_TOKEN_BROKER_URL
-              value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
             - name: TASK_REPOSITORY
               value: "{{workflow.parameters.repository}}"
             - name: TASK_ISSUE
@@ -211,7 +217,7 @@ spec:
             seccompProfile:
               type: RuntimeDefault
       container:
-        image: agent-base:apply-time
+        image: ""
         workingDir: /workspace
         command: [sh, -c]
         # Reserved exit codes: 78 = precondition failed, 143 = ended by SIGTERM.
@@ -227,29 +233,22 @@ spec:
             fi
             node /scripts/report-step.ts "$started_at" "$exit_code" planner
             exit "$exit_code"
+        envFrom:
+          - configMapRef:
+              name: agent-env
+          - configMapRef:
+              name: agent-git-identity
         env:
-          - name: GH_TOKEN_BROKER_URL
-            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
             value: "{{workflow.parameters.issue}}"
-          - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.planner_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.planner_max_turns}}"
           - name: GIT_OPTIONAL_LOCKS
             value: "0"
-          - name: GOOSE_MODE
-            value: auto
-          - name: GOOSE_TELEMETRY_ENABLED
-            value: "false"
-          - name: GIT_USER_NAME
-            value: julieio-goose
-          - name: GIT_USER_EMAIL
-            value: me+goose@julie.io
         volumeMounts:
           - name: agent-scripts
             mountPath: /scripts
@@ -294,6 +293,7 @@ spec:
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
           flok-ai.com/model: "{{workflow.parameters.coder_model}}"
+          flok-ai.com/agent-image: ""
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -319,7 +319,7 @@ spec:
             name: agent-scripts
         - name: recipes
           configMap:
-            name: initial-release-recipes
+            name: recipes
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -343,7 +343,7 @@ spec:
                   expirationSeconds: 600
                   path: token
       container:
-        image: agent-base:apply-time
+        image: ""
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
@@ -358,27 +358,20 @@ spec:
             exit_code=$?
             node /scripts/report-step.ts "$started_at" "$exit_code" coder
             exit "$exit_code"
+        envFrom:
+          - configMapRef:
+              name: agent-env
+          - configMapRef:
+              name: agent-git-identity
         env:
-          - name: GH_TOKEN_BROKER_URL
-            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
             value: "{{workflow.parameters.issue}}"
-          - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.coder_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.coder_max_turns}}"
-          - name: GOOSE_MODE
-            value: auto
-          - name: GOOSE_TELEMETRY_ENABLED
-            value: "false"
-          - name: GIT_USER_NAME
-            value: julieio-goose
-          - name: GIT_USER_EMAIL
-            value: me+goose@julie.io
         volumeMounts:
           - name: agent-scripts
             mountPath: /scripts
@@ -423,6 +416,7 @@ spec:
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
           flok-ai.com/model: "{{workflow.parameters.reviewer_model}}"
+          flok-ai.com/agent-image: ""
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -446,7 +440,7 @@ spec:
             name: agent-scripts
         - name: recipes
           configMap:
-            name: initial-release-recipes
+            name: recipes
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -470,30 +464,25 @@ spec:
                   expirationSeconds: 600
                   path: token
       container:
-        image: agent-base:apply-time
+        image: ""
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
         args: [sh, /scripts/reviewer.sh]
+        envFrom:
+          - configMapRef:
+              name: agent-env
         env:
-          - name: GH_TOKEN_BROKER_URL
-            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
             value: "{{workflow.parameters.issue}}"
           - name: TASK_PR_URL
             value: "{{inputs.parameters.pr-url}}"
-          - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.reviewer_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.reviewer_max_turns}}"
-          - name: GOOSE_MODE
-            value: auto
-          - name: GOOSE_TELEMETRY_ENABLED
-            value: "false"
         volumeMounts:
           - name: agent-scripts
             mountPath: /scripts
@@ -538,6 +527,7 @@ spec:
         annotations:
           azure.workload.identity/skip-containers: "init;wait"
           flok-ai.com/model: "{{workflow.parameters.coder_fix_model}}"
+          flok-ai.com/agent-image: ""
           flok-ai.com/repo: "{{workflow.parameters.repository}}"
       # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
@@ -556,7 +546,7 @@ spec:
             name: agent-scripts
         - name: recipes
           configMap:
-            name: initial-release-recipes
+            name: recipes
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -580,7 +570,7 @@ spec:
                   expirationSeconds: 600
                   path: token
       container:
-        image: agent-base:apply-time
+        image: ""
         workingDir: /workspace
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
@@ -595,29 +585,22 @@ spec:
             exit_code=$?
             node /scripts/report-step.ts "$started_at" "$exit_code"
             exit "$exit_code"
+        envFrom:
+          - configMapRef:
+              name: agent-env
+          - configMapRef:
+              name: agent-git-identity
         env:
-          - name: GH_TOKEN_BROKER_URL
-            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
             value: "{{workflow.parameters.issue}}"
           - name: TASK_PR_URL
             value: "{{inputs.parameters.pr-url}}"
-          - name: GOOSE_PROVIDER
-            value: vercel_ai_gateway_cached
           - name: GOOSE_MODEL
             value: "{{workflow.parameters.coder_fix_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.coder_fix_max_turns}}"
-          - name: GOOSE_MODE
-            value: auto
-          - name: GOOSE_TELEMETRY_ENABLED
-            value: "false"
-          - name: GIT_USER_NAME
-            value: julieio-goose
-          - name: GIT_USER_EMAIL
-            value: me+goose@julie.io
         volumeMounts:
           - name: agent-scripts
             mountPath: /scripts

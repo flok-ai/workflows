@@ -1,15 +1,5 @@
-load(strenv(RESOLVED_VERSIONS)) as $versions | . as $template |
+# Sets workflows-version on every foreman call to $WORKFLOWS_VERSION (git describe).
+# Kustomize cannot run commands, so make update-workflow applies this after rendering.
 (select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("steps")) |
-  .steps[][] | select(has("templateRef")) | select(.templateRef.name == "foreman") |
-  .arguments.parameters) |= (
-  (.[] | select(.name == "workflow-type")).value = $template.metadata.name |
-  (.[] | select(.name == "workflows-version")).value = $versions.workflowsVersion
-) |
-(select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("container")) |
-  select(.container.image == "agent-base:apply-time")) |= (
-  .name as $step | $versions.steps[$step] as $image |
-  (strenv(ACR) + "/" + $image.image + "@" + $image.digest) as $pinned |
-  .container.image = $pinned |
-  (.initContainers[]? | select(.image == "agent-base:apply-time") | .image) = $pinned |
-  .metadata.annotations."flok-ai.com/agent-image" = $image.image + ":" + $image.tag
-)
+  .steps[][] | select(.templateRef.name == "foreman") |
+  .arguments.parameters[] | select(.name == "workflows-version") | .value) = strenv(WORKFLOWS_VERSION)

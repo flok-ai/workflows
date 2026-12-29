@@ -1,0 +1,116 @@
+# Copies each key of values-factory-v1 into WorkflowTemplate factory-v1.
+# The root kustomization.yaml builds values-factory-v1 from defaults.env and values.env.
+# Each target needs value: "" in workflow.yaml so the result stays a string.
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.PLANNER_MODEL
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.arguments.parameters.[name=planner_model].value
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.PLANNER_MAX_TURNS
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.arguments.parameters.[name=planner_max_turns].value
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.CODER_MODEL
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.arguments.parameters.[name=coder_model].value
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.CODER_MAX_TURNS
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.arguments.parameters.[name=coder_max_turns].value
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.REVIEWER_MODEL
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.arguments.parameters.[name=reviewer_model].value
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.REVIEWER_MAX_TURNS
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.arguments.parameters.[name=reviewer_max_turns].value
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.CODER_FIX_MODEL
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.arguments.parameters.[name=coder_fix_model].value
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.CODER_FIX_MAX_TURNS
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.arguments.parameters.[name=coder_fix_max_turns].value
+# Every agent container runs AGENT_BASE_IMAGE.
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.AGENT_BASE_IMAGE
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.templates.[name=planner].container.image
+        - spec.templates.[name=coder].container.image
+        - spec.templates.[name=reviewer].container.image
+        - spec.templates.[name=coder-fix].container.image
+        - spec.templates.[name=planner].initContainers.[name=clone-repository].image
+# Platform-services reads the image from this annotation until flok-ai/platform-services#129.
+# The part after the registry host: agent-base:<tag>.
+- source:
+    kind: ConfigMap
+    name: values-factory-v1
+    fieldPath: data.AGENT_BASE_IMAGE
+    options:
+      delimiter: /
+      index: 1
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.templates.[name=planner].metadata.annotations.flok-ai\.com/agent-image
+        - spec.templates.[name=coder].metadata.annotations.flok-ai\.com/agent-image
+        - spec.templates.[name=reviewer].metadata.annotations.flok-ai\.com/agent-image
+        - spec.templates.[name=coder-fix].metadata.annotations.flok-ai\.com/agent-image
