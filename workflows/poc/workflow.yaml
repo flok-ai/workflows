@@ -188,9 +188,10 @@ spec:
               PREPARE
               # Let main report the preparation outcome even when cloning fails.
               printf '%s\n' "$?" > /workspace/.planner-prepare-exit-code
+          envFrom:
+            - configMapRef:
+                name: agent-env
           env:
-            - name: GH_TOKEN_BROKER_URL
-              value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
             - name: TASK_REPOSITORY
               value: "{{workflow.parameters.repository}}"
             - name: TASK_ISSUE
@@ -229,9 +230,12 @@ spec:
             fi
             node /scripts/report-step.ts "$started_at" "$exit_code" planner
             exit "$exit_code"
+        envFrom:
+          - configMapRef:
+              name: agent-env
+          - configMapRef:
+              name: agent-git-identity
         env:
-          - name: GH_TOKEN_BROKER_URL
-            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
@@ -242,10 +246,6 @@ spec:
             value: "{{workflow.parameters.planner_max_turns}}"
           - name: GIT_OPTIONAL_LOCKS
             value: "0"
-          - name: GIT_USER_NAME
-            value: julieio-goose
-          - name: GIT_USER_EMAIL
-            value: me+goose@julie.io
         volumeMounts:
           - name: agent-scripts
             mountPath: /scripts
@@ -354,9 +354,12 @@ spec:
             exit_code=$?
             node /scripts/report-step.ts "$started_at" "$exit_code" coder
             exit "$exit_code"
+        envFrom:
+          - configMapRef:
+              name: agent-env
+          - configMapRef:
+              name: agent-git-identity
         env:
-          - name: GH_TOKEN_BROKER_URL
-            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
@@ -365,10 +368,6 @@ spec:
             value: "{{workflow.parameters.coder_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.coder_max_turns}}"
-          - name: GIT_USER_NAME
-            value: julieio-goose
-          - name: GIT_USER_EMAIL
-            value: me+goose@julie.io
         volumeMounts:
           - name: agent-scripts
             mountPath: /scripts
@@ -465,9 +464,10 @@ spec:
         # Argo replaces ENTRYPOINT; invoke secret/GPG setup explicitly.
         command: [/usr/local/bin/agent-entrypoint]
         args: [sh, /scripts/reviewer.sh]
+        envFrom:
+          - configMapRef:
+              name: agent-env
         env:
-          - name: GH_TOKEN_BROKER_URL
-            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
@@ -579,9 +579,12 @@ spec:
             exit_code=$?
             node /scripts/report-step.ts "$started_at" "$exit_code"
             exit "$exit_code"
+        envFrom:
+          - configMapRef:
+              name: agent-env
+          - configMapRef:
+              name: agent-git-identity
         env:
-          - name: GH_TOKEN_BROKER_URL
-            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
           - name: TASK_ISSUE
@@ -592,10 +595,6 @@ spec:
             value: "{{workflow.parameters.coder_fix_model}}"
           - name: STEP_MAX_TURNS
             value: "{{workflow.parameters.coder_fix_max_turns}}"
-          - name: GIT_USER_NAME
-            value: julieio-goose
-          - name: GIT_USER_EMAIL
-            value: me+goose@julie.io
         volumeMounts:
           - name: agent-scripts
             mountPath: /scripts
