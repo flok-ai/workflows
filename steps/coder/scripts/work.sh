@@ -1,5 +1,5 @@
 #!/bin/sh
-# Coder work. The recipe still clones, pushes and opens the PR itself;
-# moving forge operations into setup and handoff phases is separate work.
+# Coder work: make local commits and prepare the PR title and body.
 goose run --name step --recipe /opt/flok/recipe.yaml --max-turns "$STEP_MAX_TURNS" &&
-  test -s /workspace/.pr-url
+  test -s /workspace/pr-title.txt &&
+  test -s /workspace/pr-body.md

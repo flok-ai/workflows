@@ -9,5 +9,7 @@ FROM ${AGENT_BASE_IMAGE}
 COPY --from=shared report-step.ts /opt/flok/report-step.ts
 # hadolint ignore=DL3022
 COPY --from=shared --chmod=0555 entrypoint.sh /usr/local/bin/coder-entrypoint
+# hadolint ignore=DL3022
+COPY --from=shared download-plan.sh /opt/flok/download-plan.sh
 COPY recipe.yaml contract.yaml /opt/flok/
 COPY scripts/ /opt/flok/scripts/
