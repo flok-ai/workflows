@@ -12,7 +12,8 @@ inputs:
 
 outputs:
   - path: /workspace/review.md
-    format: Markdown ending with `Verdict: approve` or `Verdict: changes_requested` on its own line
+    # Quoted: an unquoted ": " would start a new key.
+    format: 'Non-empty Markdown ending with `Verdict: approve` or `Verdict: changes_requested` on its own line'
   - path: /workspace/.review-verdict
     values: [approve, changes_requested]
   - path: /workspace/summary.md
@@ -20,6 +21,6 @@ outputs:
     format: Four-part step summary, at most 1,500 characters
 
 outcome:
-  success: Exit code 0 and `.review-verdict` holds one of its values
+  success: Exit code 0, `.review-verdict` holds one of its values, and `review.md` is not empty
   exit-codes:
     143: ended by SIGTERM
