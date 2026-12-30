@@ -1,5 +1,4 @@
 # SKETCH. Interface of the reviewer step. Evals and CI read it at the same commit as the image.
-contract: 1
 step: reviewer
 
 inputs:

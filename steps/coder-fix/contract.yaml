@@ -1,5 +1,4 @@
 # SKETCH. Interface of the coder-fix step.
-contract: 1
 step: coder-fix
 
 # Like the coder, it fetches the review and pushes inside its recipe today.

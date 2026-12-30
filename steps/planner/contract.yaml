@@ -1,5 +1,4 @@
 # SKETCH. Interface of the planner step.
-contract: 1
 step: planner
 
 inputs:
