@@ -1,5 +1,6 @@
 .DS_Store
 .devcontainer/devcontainer.json
+*.env.agent
 
 node_modules/
 tmp/
