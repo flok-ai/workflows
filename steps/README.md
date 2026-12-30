@@ -88,7 +88,7 @@ A step ships only the phases it needs. `<step>-entrypoint run` runs them in orde
 
 ### Step contracts
 
-`<step>/contract.yaml` lists the files a step reads and writes in `/workspace`, and what counts as success. It's baked into the image, so an eval reads the contract of the exact image it runs. YAML style: [AGENTS.md](AGENTS.md).
+`<step>/contract.yaml` lists what the `work` phase reads and writes in `/workspace` and what counts as success for that phase. It's baked into the image, so an eval reads the contract of the exact image it runs. YAML style: [AGENTS.md](AGENTS.md).
 
 ## How to build
 

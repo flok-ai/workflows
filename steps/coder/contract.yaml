@@ -16,13 +16,11 @@ outputs:
     format: Single-line title for handoff
   - path: /workspace/pr-body.md
     format: Markdown PR body for handoff
-  - path: /workspace/.pr-url
-    format: URL of the pull request opened by handoff
   - path: /workspace/summary.md
     required: false
     format: Four-part step summary, at most 1,500 characters
 
 outcome:
-  success: Exit code 0 and `.pr-url` is not empty
+  success: Exit code 0 and `pr-title.txt` and `pr-body.md` are non-empty
   exit-codes:
     143: ended by SIGTERM

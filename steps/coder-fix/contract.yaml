@@ -17,13 +17,11 @@ outputs:
     format: Git checkout on the PR branch with signed fix commits
   - path: /workspace/reply.md
     format: Markdown reply to the review for handoff
-  - path: /workspace/.fix-pushed
-    format: SHA recorded by handoff after pushing the fix and posting the reply
   - path: /workspace/summary.md
     required: false
     format: Four-part step summary, at most 1,500 characters
 
 outcome:
-  success: Exit code 0 and `.fix-pushed` is not empty
+  success: Exit code 0 and `reply.md` is non-empty
   exit-codes:
     143: ended by SIGTERM
