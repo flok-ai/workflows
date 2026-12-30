@@ -38,28 +38,29 @@ agentflow TB
   fix --> summarize_pr
 ```
 
-- The TL;DRs aren't a step of their own. Foreman and run-reporter each ask Claude Haiku for a two-sentence summary, through the AI gateway.
-- run-reporter runs after every run, including failures and deadlines.
+- The TL;DRs aren't a step of their own. Foreman and run-reporter each ask Claude Haiku for a two-sentence summary through the AI gateway, with [tldr.ts](../scripts/tldr.ts).
+- [run-reporter](../scripts/run-reporter.ts) runs after every run, including failures and deadlines.
 
-## Dependencies
+### Files
 
-What each step calls while it runs:
+```
+factory-v1/
+├── kustomization.yaml     # adds workflow.yaml to the root bundle
+├── values.env             # keys that differ from ../../defaults.env (none yet)
+├── replacements.yaml      # copies each value into a parameter of workflow.yaml
+├── workflow.yaml          # the plumbing: steps, order, parameters
+└── workflow.inline.yaml   # variant with the steps inline, for comparison, not rendered
+```
 
-| Step | platform-services | Azure Blob Storage | GitHub | AI gateway |
-|---|---|---|---|---|
-| foreman | registers the run | | reads the issue | issue TL;DR |
-| planner | registers the plan, reports | uploads plan, transcript | checks branches, clones, reads the issue | Goose |
-| coder, coder-fix | gets the plan's SAS URL, reports | downloads plan, uploads transcript | clones, pushes, opens or updates the PR | Goose |
-| reviewer | gets the plan's SAS URL, reports | downloads plan, uploads transcript | reads issue and diff, posts the review | Goose |
-| run-reporter | reports the run | | reads the PR | PR TL;DR |
+How a value gets into the template:
 
-- No step touches the database. Everything goes through platform-services.
-- Blob Storage is reached only through short-lived SAS URLs that platform-services hands out.
-- GitHub tokens come from the token broker. Secrets, such as the gateway key, are mounted from Key Vault when the pod starts.
+1. The root `kustomization.yaml` merges `defaults.env` and `values.env` into `values-factory-v1`, a `ConfigMap` that exists only during rendering.
+2. `replacements.yaml` copies each key into the matching `value: ""` in `workflow.yaml`.
+3. `make submit-workflow` can still override any parameter for one run.
 
 ## poc
 
-The first workflow, frozen since 2026-12-30. It runs the same steps, but differently:
+The first workflow, called `initial-release` until it was renamed on 2026-12-29. Frozen since 2026-12-30. It runs the same steps, but differently:
 
 - Agent steps run the plain `agent-base` image, with steps inline in its `workflow.yaml`.
 - Recipes and scripts are mounted from `ConfigMaps`, built from its own copies in `poc/`.
