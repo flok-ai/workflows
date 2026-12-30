@@ -2,6 +2,9 @@
 
 Each Argo workflow contains steps. There are two types of steps:
 
+> [!NOTE]
+> `make render-workflows` stamps the workflows version onto factory-v1's Node and agent step images. Publish those images from the same clean checkout with `make push-factory-images`, then apply the step templates with `make update-all-workflows`.
+
 ## Node steps
 
 [foreman](foreman/README.md) and [run-reporter](run-reporter/README.md) are `WorkflowTemplates` with their own images too.
@@ -11,14 +14,9 @@ They are not agents, but rather
 - baked into an image `FROM` the pinned Node image (`NODE_IMAGE` in [docker-bake.hcl](../docker-bake.hcl))
 - with no phases, recipe or contract.
 
-Like the agent step images, the workflows don't run them yet.
-
 ## Agent steps
 
 Each agent step (`planner`, `coder`, `reviewer`, `coder-fix`) has its own folder and its own container image.
-
-> [!NOTE]
-> `make render-workflows` stamps the workflows version onto factory-v1's step images. Publish those images from the same clean checkout with `make push-factory-images`, then apply the step templates with `make update-all-workflows`.
 
 ### Image contents
 
