@@ -9,6 +9,7 @@
 ## Workflows and Kustomize
 
 - Shared parts live at the root (`defaults.env`, `steps/`, `scripts/`, `recipes/`); each workflow lives in `workflows/<name>/`. Wiring, values and naming rules: [workflows/AGENTS.md](workflows/AGENTS.md).
+- Step folders and their contracts: [steps/AGENTS.md](steps/AGENTS.md).
 
 ## Shared instructions
 
