@@ -1,5 +1,5 @@
 # SKETCH: not wired up. Builds one image per step, for linux/amd64.
-#   docker buildx bake reviewer --load      one step, tag "dev"
+#   docker buildx bake reviewer --load      one step, tag "local"
 #   docker buildx bake --load               every step in the default group
 
 # Base toolchain for every agent step. Change it here only.
@@ -19,9 +19,10 @@ variable "PLATFORM" {
   default = "linux/amd64"
 }
 
-# Local builds use any tag; the render uses the commit.
+# "local" marks an image built on a laptop or in the dev container. CI and published
+# images use other tags; the render uses the commit.
 variable "TAG" {
-  default = "dev"
+  default = "local"
 }
 
 group "default" {
