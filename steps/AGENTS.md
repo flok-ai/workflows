@@ -3,6 +3,8 @@
 ## Recipes
 
 - Turn limits go to `goose run --max-turns`. Setting a recipe's `max_turns` has no effect.
+  - Why: `goose run` reads a recipe's `settings` only for provider and model. The turn limit comes from `--max-turns`, then `GOOSE_MAX_TURNS`, then a default of 1000. Checked in the Goose 1.61.1 source, the version in agent-base 0.6.0.
+  - Source links and the run that showed it: [workflows#37](https://github.com/flok-ai/workflows/issues/37). Open it only if you need them, for example after a Goose upgrade.
 
 ## Contracts
 
