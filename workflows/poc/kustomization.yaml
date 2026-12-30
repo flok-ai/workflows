@@ -5,4 +5,32 @@ resources:
   # Frozen copies of the shared foreman and run-reporter, as WorkflowTemplates foreman-poc and run-reporter-poc.
   - foreman.yaml
   - run-reporter.yaml
+# Its own ConfigMaps, from the frozen copies in this folder: recipes, agent scripts,
+# and the foreman and run-reporter scripts its frozen templates mount.
+configMapGenerator:
+  - name: recipes-poc
+    files:
+      - recipes/planner.yaml
+      - recipes/coder.yaml
+      - recipes/reviewer.yaml
+      - recipes/coder-fix.yaml
+  - name: agent-scripts-poc
+    files:
+      - scripts/report-step.ts
+      - scripts/reviewer.sh
+  - name: foreman-scripts-poc
+    files:
+      - scripts/foreman.ts
+      - scripts/foreman-config.ts
+      - scripts/foreman-issue-context.ts
+      - scripts/github-context.ts
+      - scripts/tldr.ts
+  - name: run-reporter-scripts-poc
+    files:
+      - scripts/run-reporter.ts
+      - scripts/github-context.ts
+      - scripts/tldr.ts
+generatorOptions:
+  # The templates mount these by name; Kustomize cannot update names inside them.
+  disableNameSuffixHash: true
 # values.env and replacements.yaml are wired in the root kustomization.yaml.

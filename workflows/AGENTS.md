@@ -5,7 +5,7 @@
 - Render and apply only from the repository root: `kubectl kustomize .`, `make update-workflow` or `make update-all-workflows`. `make update-workflow` applies only one WorkflowTemplate; changes to shared steps (including `steps/<step>/workflow-template.yaml`), scripts or ConfigMaps need `make update-all-workflows`. A workflow folder rendered alone keeps its `""` placeholders, which looks valid and is wrong.
 - The root `kustomization.yaml` bundles the shared parts (the step templates in `steps/`, `agent-env`, `agent-git-identity`) and each `workflows/<name>/` folder.
 - Agent steps get their recipe and scripts from their step image, built by `docker-bake.hcl` from `steps/<step>/`. Only `poc` still mounts them from ConfigMaps.
-- A kustomization reads files only inside its own folder. Shared files live at the root, and the root generates their ConfigMaps.
+- A kustomization reads files only inside its own folder. A workflow generates ConfigMaps from its own files in its own `kustomization.yaml`, as `poc` does. The root generates only shared ConfigMaps.
 - Do not use `--load-restrictor LoadRestrictionsNone`, Kustomize components or `nameSuffix`. Don't use a mechanism that is broader than the problem.
 
 ## Values
@@ -23,7 +23,7 @@
 
 - Workflows change together by default. A change to `steps/foreman/`, `steps/run-reporter/` or `scripts/` reaches every workflow except the frozen `poc`, which has its own copies. A change to `defaults.env` or an agent step in `steps/<step>/` reaches every workflow except the frozen `poc`.
 - When a workflow's agent step diverges, copy only that step folder into `workflows/<name>/<step>/` and add a Bake target `<step>-<name>` (see the commented example in `docker-bake.hcl`). The others keep the shared step.
-- A diverging ConfigMap file is copied into `workflows/<name>/` and generated as a new ConfigMap from the root.
+- A diverging ConfigMap file is copied into `workflows/<name>/` and generated as a new ConfigMap from that folder's `kustomization.yaml`.
 - A deprecated workflow is frozen by copying its files into its folder, as `poc` is.
 
 ## Names on the cluster

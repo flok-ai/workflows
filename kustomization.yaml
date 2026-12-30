@@ -13,34 +13,8 @@ resources:
   - workflows/poc
   - workflows/factory-v1
   - workflows/agent-smoke-test
-# ConfigMaps. A workflow folder cannot read files outside itself,
-# so ConfigMaps built from files in other folders are generated here.
+# Shared ConfigMaps. A workflow's own ConfigMaps are generated in its folder (see workflows/poc).
 configMapGenerator:
-  # poc is frozen on agent-base: its own copies of the recipes and agent scripts,
-  # and of the foreman and run-reporter scripts its frozen templates mount.
-  # Other workflows get recipes and scripts from their step images (steps/<step>/).
-  - name: agent-scripts-poc
-    files:
-      - workflows/poc/scripts/report-step.ts
-      - workflows/poc/scripts/reviewer.sh
-  - name: foreman-scripts-poc
-    files:
-      - workflows/poc/scripts/foreman.ts
-      - workflows/poc/scripts/foreman-config.ts
-      - workflows/poc/scripts/foreman-issue-context.ts
-      - workflows/poc/scripts/github-context.ts
-      - workflows/poc/scripts/tldr.ts
-  - name: run-reporter-scripts-poc
-    files:
-      - workflows/poc/scripts/run-reporter.ts
-      - workflows/poc/scripts/github-context.ts
-      - workflows/poc/scripts/tldr.ts
-  - name: recipes-poc
-    files:
-      - workflows/poc/recipes/planner.yaml
-      - workflows/poc/recipes/coder.yaml
-      - workflows/poc/recipes/reviewer.yaml
-      - workflows/poc/recipes/coder-fix.yaml
   - name: agent-env
     literals:
       - GH_TOKEN_BROKER_URL=http://github-broker.github-broker.svc.cluster.local/v1/github-token
