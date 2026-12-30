@@ -10,7 +10,7 @@ This project is organized as follows:
 .
 ├── defaults.env         # model and turn limit per agent step, for every workflow
 ├── docker-bake.hcl      # step image builds and the agent-base tag
-├── docs/                # decision log, models and prompt caching
+├── docs/                # decision log
 ├── scripts/             # TypeScript for foreman and run-reporter, render helpers
 ├── steps/               # one folder per agent step, plus foreman and run-reporter
 │   ├── planner/
@@ -23,7 +23,7 @@ This project is organized as follows:
     └── agent-smoke-test/
 ```
 
-`scripts/`, `steps/` and every step and workflow folder have their own README.
+`docs/`, `scripts/`, `steps/` and every step and workflow folder have their own README.
 
 ## Mental model
 
@@ -138,6 +138,9 @@ make submit-workflow \
 | `coder_max_turns` | `150` | `CODER_MAX_TURNS` |
 | `reviewer_max_turns` | `50` | `REVIEWER_MAX_TURNS` |
 | `coder_fix_max_turns` | `100` | `CODER_FIX_MAX_TURNS` |
+
+- Turn limits go to `goose run --max-turns`. A recipe's `settings.max_turns` has no effect.
+- A model must be listed in agent-base's provider file, or Goose falls back to a 128,000-token context.
 
 Override example:
 
