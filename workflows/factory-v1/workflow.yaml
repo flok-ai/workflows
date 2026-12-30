@@ -1,5 +1,4 @@
-# SKETCH, variant B: every step is its own WorkflowTemplate, called through templateRef.
-# Variant A, for comparison: workflow.inline.yaml (not rendered).
+# Every agent step is its own WorkflowTemplate, called through templateRef.
 #
 # This file is only the plumbing: step order, parameters, outputs passed between
 # steps and the exit handler. How each step runs (service account, volumes,
@@ -112,7 +111,7 @@ spec:
 
         - - name: reviewer
             templateRef:
-              name: reviewer                # steps/reviewer/workflow-template.yaml in this variant
+              name: reviewer                # steps/reviewer/workflow-template.yaml
               template: reviewer
             arguments:
               parameters:

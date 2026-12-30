@@ -2,8 +2,6 @@
 
 [`workflow.yaml`](workflow.yaml) is the actively developed issue-to-PR workflow. It is plumbing only: each agent step runs its step image through `templateRef` to [`steps/<step>/workflow-template.yaml`](../../steps/README.md).
 
-[`workflow.inline.yaml`](workflow.inline.yaml) is the same workflow with the steps inline, kept for comparison and not rendered.
-
 ## Where settings live
 
 | Setting | Where |

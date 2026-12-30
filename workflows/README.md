@@ -48,8 +48,7 @@ factory-v1/
 ├── kustomization.yaml     # adds workflow.yaml to the root bundle
 ├── values.env             # keys that differ from ../../defaults.env (none yet)
 ├── replacements.yaml      # copies each value into a parameter of workflow.yaml
-├── workflow.yaml          # the plumbing: steps, order, parameters
-└── workflow.inline.yaml   # variant with the steps inline, for comparison, not rendered
+└── workflow.yaml          # the plumbing: steps, order, parameters
 ```
 
 How a value gets into the template:

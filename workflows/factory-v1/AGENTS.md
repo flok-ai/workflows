@@ -9,5 +9,5 @@ Wiring, values and naming rules for every workflow: [../AGENTS.md](../AGENTS.md)
 - Put `runAsNonRoot`, `runAsUser`, `runAsGroup` and `seccompProfile` in `spec.securityContext`. Containers set only `allowPrivilegeEscalation` and `capabilities`.
 - Load `agent-git-identity` only in steps that need a Git identity. The reviewer never commits.
 - Define each YAML anchor (`&name`) at its first use, with a comment on its own line above it. Reuse it with `*name`.
-- Keep one template per agent step. `replacements.yaml` sets each agent image by template name.
+- Keep `workflow.yaml` plumbing only: call each agent step through `templateRef`. Pod settings, including the image, live in `steps/<step>/workflow-template.yaml`.
 - Keep [README.md](README.md) current when settings move.
