@@ -11,14 +11,14 @@ They are not agents, but rather
 - baked into an image `FROM` the pinned Node image (`NODE_IMAGE` in [docker-bake.hcl](../docker-bake.hcl))
 - with no phases, recipe or contract.
 
-Like the agent step images, they aren't published yet.
+Like the agent step images, the workflows don't run them yet.
 
 ## Agent steps
 
 Each agent step (`planner`, `coder`, `reviewer`, `coder-fix`) has its own folder and its own container image.
 
 > [!NOTE]
-> Work in progress. The images build, but the workflows don't run them yet: nothing publishes them or stamps their tag.
+> Work in progress. The images build and can be pushed with `make push-factory-images`, but the workflows don't run them yet: the render doesn't stamp their tag.
 
 ### Image contents
 
@@ -95,20 +95,32 @@ A step ships only the phases it needs. `<step>-entrypoint run` runs them in orde
 
 ## How to build
 
-Log in to the registry that hosts agent-base, then build **from the repository root** with [`docker-bake.hcl`](../docker-bake.hcl):
+Run everything **from the repository root**. Builds use [`docker-bake.hcl`](../docker-bake.hcl) and are for linux/amd64, the only platform agent-base ships.
 
 ```bash
-# Auth required to pull the private base image
+# Auth required to pull the private base image, and to push
 az acr login --name aisdlctb1fcr
-
-# Builds all images
-REVISION=$(git describe --always --dirty) docker buildx bake --load
-
-# Builds the reviewer image only
-REVISION=$(git describe --always --dirty) docker buildx bake reviewer --load
 ```
 
-Important:
+### Build and Push all factory-v1 images
 
-- Images are tagged `local`.
-- Images are built for linux/amd64, the only platform agent-base ships.
+```sh
+# builds all six images, tagged with the workflows version, e.g. `v0.3.0-23-g4d3ca34`
+make build-factory-images
+
+# builds and pushes all six images to ACR, with the same tag
+make push-factory-images
+```
+
+- The tag is `make workflows-version`. With uncommitted changes it ends in `-dirty`.
+- `make push-factory-images` refuses a dirty checkout: ACR tags are immutable, so a pushed tag has to match committed code. Commit first, including changes to the `Makefile` itself.
+- `make build-factory-images IMAGE_TAG=local` builds with a scratch tag instead.
+
+### Build specific image
+
+To build a specific image, e.g. [reviewer](./reviewer/Dockerfile) run:
+
+```sh
+# Builds the reviewer image only, tagged `local`
+REVISION=$(git describe --always --dirty) docker buildx bake reviewer --load
+```

@@ -74,7 +74,7 @@ There are three version numbers, all different.
    - Local builds (used for evals) are tagged `local`
 
 > [!NOTE]
-> Builds and publishes not wired up yet. Renders do not yet stamp their tags.
+> `make build-factory-images` and `make push-factory-images` build and publish the step images. Renders do not yet stamp their tags.
 
 #### Workflows
 
