@@ -138,10 +138,10 @@ spec:
       volumes:
         - name: agent-scripts
           configMap:
-            name: agent-scripts
+            name: agent-scripts-poc
         - name: recipes
           configMap:
-            name: recipes
+            name: recipes-poc
         - name: workspace
           emptyDir: {}
         - name: repository
@@ -316,10 +316,10 @@ spec:
       volumes:
         - name: agent-scripts
           configMap:
-            name: agent-scripts
+            name: agent-scripts-poc
         - name: recipes
           configMap:
-            name: recipes
+            name: recipes-poc
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -437,10 +437,10 @@ spec:
       volumes:
         - name: agent-scripts
           configMap:
-            name: agent-scripts
+            name: agent-scripts-poc
         - name: recipes
           configMap:
-            name: recipes
+            name: recipes-poc
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -543,10 +543,10 @@ spec:
       volumes:
         - name: agent-scripts
           configMap:
-            name: agent-scripts
+            name: agent-scripts-poc
         - name: recipes
           configMap:
-            name: recipes
+            name: recipes-poc
         - name: workspace
           emptyDir: {}
         - name: agent-secrets

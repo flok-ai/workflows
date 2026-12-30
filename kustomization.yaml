@@ -35,6 +35,17 @@ configMapGenerator:
       - recipes/coder.yaml
       - recipes/reviewer.yaml
       - recipes/coder-fix.yaml
+  # poc is frozen on agent-base: its own copies of the recipes and agent scripts.
+  - name: agent-scripts-poc
+    files:
+      - workflows/poc/scripts/report-step.ts
+      - workflows/poc/scripts/reviewer.sh
+  - name: recipes-poc
+    files:
+      - workflows/poc/recipes/planner.yaml
+      - workflows/poc/recipes/coder.yaml
+      - workflows/poc/recipes/reviewer.yaml
+      - workflows/poc/recipes/coder-fix.yaml
   - name: agent-env
     literals:
       - GH_TOKEN_BROKER_URL=http://github-broker.github-broker.svc.cluster.local/v1/github-token
