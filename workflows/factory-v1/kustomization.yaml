@@ -3,7 +3,6 @@ kind: Kustomization
 namespace: agents
 resources:
   - workflow.yaml
-# values.env and replacements.yaml are wired in the root kustomization.yaml.
   - ../../steps
 configMapGenerator:
   - name: agent-env

@@ -15,5 +15,11 @@ envsubst '${SUFFIX} ${STATUS} ${BRANCH} ${COMMIT} ${WORKFLOWS_VERSION}' \
   < "$overlay/kustomization.yaml.in" > "$build_dir/kustomization.yaml"
 kubectl kustomize "$build_dir" > "$build_dir/manifests.yaml"
 
+# Keep the stamped Argo parameter visibly quoted, including commit-only versions.
+yq -i '(select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("steps")) |
+  .steps[][] | select(.templateRef.name | test("^foreman(-|$)")) |
+  .arguments.parameters[] | select(.name == "workflows-version") | .value) style="double"' \
+  "$build_dir/manifests.yaml"
+
 yq eval-all --from-file scripts/check-template-stamps.yq "$build_dir/manifests.yaml" > /dev/null
 argo lint --offline "$build_dir/manifests.yaml"

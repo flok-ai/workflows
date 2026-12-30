@@ -33,10 +33,10 @@ configMapGenerator:
       - scripts/run-reporter.ts
       - scripts/github-context.ts
       - scripts/tldr.ts
-  - name: agent-env
+  - name: agent-env-poc
     literals:
       - GH_TOKEN_BROKER_URL=http://github-broker.github-broker.svc.cluster.local/v1/github-token
-  - name: agent-git-identity
+  - name: agent-git-identity-poc
     literals:
       - GIT_USER_NAME=julieio-goose
       - GIT_USER_EMAIL=me+goose@julie.io

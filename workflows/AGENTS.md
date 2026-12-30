@@ -4,7 +4,7 @@
 
 - Run Make targets from the repository root. `make render-workflows` builds and lints production factory-v1, a factory-v1 preview, poc and agent-smoke-test. Deploy targets apply the selected renders together with their dependencies.
 - `workflows/factory-v1/` is the base. It includes `../../steps`, which lists the six step templates. Agent steps get recipes and scripts from their step images, built by `docker-bake.hcl`. The frozen poc mounts its own recipes and scripts from ConfigMaps.
-- poc and agent-smoke-test render from their own Kustomizations. The production factory-v1 and poc Kustomizations generate the same `agent-env` and `agent-git-identity` ConfigMaps. Keep the two sets of literals in sync.
+- poc and agent-smoke-test render from their own Kustomizations. poc generates `agent-env-poc` and `agent-git-identity-poc` so it can be deployed or removed independently of factory-v1.
 - A Kustomization can reference another Kustomization directory. It can only read plain files, including replacement and generator inputs, from inside its own directory. Keep the default load restrictor and avoid Kustomize components.
 
 ## Values and versions

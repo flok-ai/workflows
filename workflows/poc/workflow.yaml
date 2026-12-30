@@ -193,7 +193,7 @@ spec:
               printf '%s\n' "$?" > /workspace/.planner-prepare-exit-code
           envFrom:
             - configMapRef:
-                name: agent-env
+                name: agent-env-poc
           env:
             - name: TASK_REPOSITORY
               value: "{{workflow.parameters.repository}}"
@@ -235,9 +235,9 @@ spec:
             exit "$exit_code"
         envFrom:
           - configMapRef:
-              name: agent-env
+              name: agent-env-poc
           - configMapRef:
-              name: agent-git-identity
+              name: agent-git-identity-poc
         env:
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
@@ -360,9 +360,9 @@ spec:
             exit "$exit_code"
         envFrom:
           - configMapRef:
-              name: agent-env
+              name: agent-env-poc
           - configMapRef:
-              name: agent-git-identity
+              name: agent-git-identity-poc
         env:
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
@@ -471,7 +471,7 @@ spec:
         args: [sh, /scripts/reviewer.sh]
         envFrom:
           - configMapRef:
-              name: agent-env
+              name: agent-env-poc
         env:
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
@@ -587,9 +587,9 @@ spec:
             exit "$exit_code"
         envFrom:
           - configMapRef:
-              name: agent-env
+              name: agent-env-poc
           - configMapRef:
-              name: agent-git-identity
+              name: agent-git-identity-poc
         env:
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"

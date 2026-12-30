@@ -6,7 +6,6 @@ labels:
       flok-ai.com/status: active
 resources:
   - workflow.yaml
-# values.env and replacements.yaml are wired in the root kustomization.yaml.
 configMapGenerator:
   # Render-only values supply parameter defaults via replacements.
   - name: values-agent-smoke-test
