@@ -1,5 +1,3 @@
-# SKETCH: the reviewer as its own WorkflowTemplate, called through templateRef.
-# Everything about running the reviewer lives here; the workflow passes parameters.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
