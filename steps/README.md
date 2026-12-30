@@ -37,8 +37,6 @@ Each image is built `FROM agent-base`, which provides the toolchain (Goose, `gh`
 └── workflow-template.yaml   # not in the image: workflows call it through templateRef
 ```
 
-The phases are `setup`, `work`, `handoff` and `post`, and a step ships only the ones it needs. `<step>-entrypoint run` runs them in order, as production does. `<step>-entrypoint work` runs one phase alone, as evals do.
-
 #### Shared Scripts
 
 Every image also gets two files copied from `shared/`:
@@ -56,6 +54,40 @@ Not baked in. The workflow passes these as parameters when the step runs:
 > [!IMPORTANT]
 > **Credentials** are mounted from Key Vault at `/mnt/agent-secrets`, _never_ passed as parameters.
 > The agent can read the credentials in its own pod, so review Goose logs privately.
+
+### Phases
+
+Every agent step runs up to four phases, in one single container:
+
+```mermaid
+flowchart LR
+  setup["<strong>Setup Phase</strong><br>(deterministic)"]
+  subgraph eval ["Isolated evals"]
+    work["<strong>Work Phase</strong><br>(agentic)"]
+  end
+  handoff["<strong>Handoff Phase</strong><br>(deterministic)"]
+  post["<strong>Post Phase</strong><br>(deterministic)"]
+  setup -->|ok| work -->|ok| handoff --> post
+  setup -. failed .-> post
+  work -. failed .-> post
+  style eval stroke-dasharray: 5 5
+```
+
+| Phase | Runs | Does |
+|---|---|---|
+| **Setup** | code | Fetches the step's inputs into `/workspace` (GitHub, platform-services) |
+| **Work** | agent | Goose and the model turn the inputs into outputs. No other network calls. |
+| **Handoff** | code | Delivers the outputs, e.g. posts the review to GitHub. Only after work succeeds. |
+| **Post** | code | Reports the step to platform-services. Always runs. |
+
+- Only `work` is non-deterministic.
+- An isolated eval runs only `work`, on frozen input files, and grades its output files. Setup, handoff and post would call GitHub and platform-services.
+- Each step's `contract.yaml` names those input and output files. The eval project documents the rest.
+
+> [!IMPORTANT]
+> Only the reviewer works this way today. The planner and coder recipes still fetch, upload, clone and push inside `work`, so their work phase can't run in isolation yet.
+
+A step ships only the phases it needs. `<step>-entrypoint run` runs them in order, as production does. `<step>-entrypoint work` runs one phase alone, as evals do.
 
 ### Step contracts
 
