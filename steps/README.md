@@ -18,7 +18,7 @@ Like the agent step images, the workflows don't run them yet.
 Each agent step (`planner`, `coder`, `reviewer`, `coder-fix`) has its own folder and its own container image.
 
 > [!NOTE]
-> Work in progress. The images build and can be pushed with `make push-factory-images`, but the workflows don't run them yet: the render doesn't stamp their tag.
+> `make render-workflows` stamps the workflows version onto factory-v1's step images. Publish those images from the same clean checkout with `make push-factory-images`, then apply the step templates with `make update-all-workflows`.
 
 ### Image contents
 

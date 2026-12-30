@@ -17,7 +17,7 @@
 - Give every replacement target an existing `value: ""` (or `image: ""`, or annotation `""`). A value created with `options.create: true` loses its quotes, so `"60"` renders as the number `60`.
 - The agent-base tag lives in `docker-bake.hcl` for step images. Only `poc` and `agent-smoke-test` still set `AGENT_BASE_IMAGE` in their `values.env`: it sets their agent container images, and in `poc` its `agent-base:<tag>` part sets `flok-ai.com/agent-image`. Pin by tag; ACR tags are immutable.
 - Add a parameter or a workflow in all three places: `defaults.env`, the root generators, and the workflow's `replacements.yaml`.
-- Kustomize cannot run commands. `make update-workflow` sets foreman's `workflows-version` from `git describe` after rendering (`scripts/stamp-workflows.yq`). Keep `workflow-type` a literal equal to the WorkflowTemplate name.
+- Kustomize cannot run commands. `make render-workflows` stamps foreman's `workflows-version` and the step image tags from `git describe` after Kustomize (`scripts/stamp-workflows.yq`). Keep `workflow-type` a literal equal to the WorkflowTemplate name.
 
 ## Sharing and divergence
 

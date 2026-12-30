@@ -1,5 +1,4 @@
-# Fails with one line per foreman call whose workflows-version is not $WORKFLOWS_VERSION,
-# or whose workflow-type is not the name of its WorkflowTemplate.
+# Reports each invalid foreman call and each step image without the expected tag.
 # A foreman call references foreman, or a frozen copy named foreman-<workflow>.
 # Run with yq eval-all so all documents are checked together.
 [
@@ -10,5 +9,12 @@
     (any_c(.name == "workflows-version" and .value == strenv(WORKFLOWS_VERSION)) and
       any_c(.name == "workflow-type" and .value == $template)) | not) |
   "Missing foreman workflow type or version stamp for " + $template + "/" + .name
+] + [
+  select(.kind == "WorkflowTemplate") | .metadata.name as $template |
+  .spec.templates | .. | select(kind == "map" and has("image")) | .image |
+  select(tag == "!!str" and test("(^|/)workflows/[^/:@]+([:@][^/]*)?$")) |
+  split("/") | .[-1] |
+  select(. != (sub("[:@].*$", "") + ":" + strenv(WORKFLOWS_VERSION))) |
+  "Expected step image tag " + strenv(WORKFLOWS_VERSION) + " in " + $template + ": " + .
 ] |
 if length > 0 then error(join("\n")) else "" end
