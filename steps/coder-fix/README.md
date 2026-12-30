@@ -10,5 +10,7 @@ See [contract.yaml](contract.yaml).
 
 | Phase | Does |
 |---|---|
-| work | Goose pushes one round of fixes to the PR |
+| setup | Downloads and verifies the plan, fetches the issue, checks out the PR, and saves the review |
+| work | Goose makes signed fix commits locally and drafts the reply |
+| handoff | Verifies the PR branch, pushes the fixes, posts the reply, and records `.fix-pushed` |
 | post | Reports the step |

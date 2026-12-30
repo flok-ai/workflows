@@ -37,9 +37,11 @@ Each image is built `FROM agent-base`, which provides the toolchain (Goose, `gh`
 
 #### Shared Scripts
 
-Every image also gets two files copied from `shared/`:
+Every agent step image gets two files copied from `shared/`:
 - `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint`
 - `report-step.ts` as `/opt/flok/report-step.ts`
+
+Coder, reviewer and coder-fix also copy `download-plan.sh` to `/opt/flok/download-plan.sh`.
 
 #### Configured in workflows
 
@@ -74,7 +76,7 @@ flowchart LR
 | Phase | Runs | Does |
 |---|---|---|
 | **Setup** | code | Fetches the step's inputs into `/workspace` (GitHub, platform-services) |
-| **Work** | agent | Goose and the model turn the inputs into outputs. No other network calls. |
+| **Work** | agent | Goose uses local task inputs and writes local outputs. Repository checks may use package registries. |
 | **Handoff** | code | Delivers the outputs, e.g. posts the review to GitHub. Only after work succeeds. |
 | **Post** | code | Reports the step to platform-services. Always runs. |
 
@@ -82,14 +84,11 @@ flowchart LR
 - An isolated eval runs only `work`, on frozen input files, and grades its output files. Setup, handoff and post would call GitHub and platform-services.
 - Each step's `contract.yaml` names those input and output files. The eval project documents the rest.
 
-> [!IMPORTANT]
-> Only the reviewer works this way today. The planner and coder recipes still fetch, upload, clone and push inside `work`, so their work phase can't run in isolation yet.
-
 A step ships only the phases it needs. `<step>-entrypoint run` runs them in order, as production does. `<step>-entrypoint work` runs one phase alone, as evals do.
 
 ### Step contracts
 
-`<step>/contract.yaml` lists the files a step reads and writes in `/workspace`, and what counts as success. It's baked into the image, so an eval reads the contract of the exact image it runs. YAML style: [AGENTS.md](AGENTS.md).
+`<step>/contract.yaml` lists what the `work` phase reads and writes in `/workspace` and what counts as success for that phase. It's baked into the image, so an eval reads the contract of the exact image it runs. YAML style: [AGENTS.md](AGENTS.md).
 
 ## How to build
 

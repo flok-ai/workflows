@@ -1,18 +1,26 @@
 # Interface of the coder step.
 step: coder
 
-# The coder fetches its plan, clones and pushes inside its recipe today, so it has no
-# file inputs yet. Moving that into setup and handoff phases is separate work.
-inputs: []
+inputs:
+  - path: /workspace/repository
+    format: Writable Git checkout of the target repository's main branch
+  - path: /workspace/plan.md
+    format: Verified Markdown plan
+  - path: /workspace/issue.json
+    format: JSON from `gh issue view --json number,title,body,comments,url`
 
 outputs:
-  - path: /workspace/.pr-url
-    format: URL of the pull request the coder opened
+  - path: /workspace/repository
+    format: Git checkout on the task branch with signed implementation commits
+  - path: /workspace/pr-title.txt
+    format: Single-line title for handoff
+  - path: /workspace/pr-body.md
+    format: Markdown PR body for handoff
   - path: /workspace/summary.md
     required: false
     format: Four-part step summary, at most 1,500 characters
 
 outcome:
-  success: Exit code 0 and `.pr-url` is not empty
+  success: Exit code 0 and `pr-title.txt` and `pr-body.md` are non-empty
   exit-codes:
     143: ended by SIGTERM

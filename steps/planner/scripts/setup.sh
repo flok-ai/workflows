@@ -18,3 +18,7 @@ fi
 
 gh repo clone "$TASK_REPOSITORY" /workspace/repository -- --branch main ||
   fail 1 'Failed to clone the planner checkout'
+
+gh issue view "$TASK_ISSUE" --repo "$TASK_REPOSITORY" \
+  --json number,title,body,comments,url > /workspace/issue.json ||
+  fail 1 'Failed to fetch the planner issue'

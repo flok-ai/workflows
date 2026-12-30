@@ -8,5 +8,7 @@ See [contract.yaml](contract.yaml).
 
 | Phase | Does |
 |---|---|
-| work | Goose clones, implements the plan, pushes a task branch and opens the PR |
+| setup | Downloads and verifies the plan, fetches the issue, and clones `main` |
+| work | Goose implements the plan on a local task branch, signs commits, and drafts the PR |
+| handoff | Validates and pushes the task branch, opens the PR, and records `.pr-url` |
 | post | Reports the step and its branch |

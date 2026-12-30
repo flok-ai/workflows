@@ -84,7 +84,7 @@ spec:
         image: aisdlctb1fcr.azurecr.io/workflows/coder:<commit>       # stamped at render
         workingDir: /workspace
         command: [/usr/local/bin/agent-entrypoint]
-        args: [coder-entrypoint, run]                                 # work, post
+        args: [coder-entrypoint, run]                                 # setup, work, handoff, post
         envFrom:
           - configMapRef:
               name: agent-env
