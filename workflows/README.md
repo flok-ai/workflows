@@ -17,9 +17,9 @@ agentflow TB
   foreman["<strong>foreman</strong><br>registers the run"]@{ shape: task }
   tldr["Issue and PR TL;DR<br>Claude Haiku"]@{ shape: tool }
   flow agents["Agent steps"]
-    planner["<strong>planner</strong><br>writes and uploads the plan"]@{ shape: task }
-    coder["<strong>coder</strong><br>implements the plan, opens the PR"]@{ shape: task }
-    reviewer["<strong>reviewer</strong><br>reviews the PR against the plan"]@{ shape: task }
+    planner["<strong>planner</strong>"]@{ shape: task }
+    coder["<strong>coder</strong>"]@{ shape: task }
+    reviewer["<strong>reviewer</strong>"]@{ shape: task }
     verdict["Verdict?"]@{ shape: decision }
     fix["<strong>coder-fix</strong>"]@{ shape: task }
     planner --> coder --> reviewer --> verdict
