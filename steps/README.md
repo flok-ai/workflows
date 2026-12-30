@@ -55,6 +55,7 @@ Not baked in. The workflow passes these as parameters when the step runs:
 
 > [!IMPORTANT]
 > **Credentials** are mounted from Key Vault at `/mnt/agent-secrets`, _never_ passed as parameters.
+> The agent can read the credentials in its own pod, so review Goose logs privately.
 
 ### Step contracts
 

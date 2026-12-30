@@ -8,8 +8,24 @@
 
 ## Workflows and Kustomize
 
-- Shared parts live at the root (`defaults.env`, `steps/`, `scripts/`, `recipes/`); each workflow lives in `workflows/<name>/`. Wiring, values and naming rules: [workflows/AGENTS.md](workflows/AGENTS.md).
+- Shared parts live at the root (`defaults.env`, `docker-bake.hcl`, `steps/`, `scripts/`); each workflow lives in `workflows/<name>/`. Wiring, values and naming rules: [workflows/AGENTS.md](workflows/AGENTS.md).
 - Step folders and their contracts: [steps/AGENTS.md](steps/AGENTS.md).
+
+## Offline checks
+
+Run these before every commit that touches code or manifests. They need Node.js 24 with npm, `kubectl` (with Kustomize), `yq` v4 and Argo CLI 4.1.6.
+
+```sh
+npm ci
+npm run lint
+npm test
+make render-workflows   # render, stamp, check stamps, argo lint --offline
+git diff --check
+```
+
+- [CI](.github/workflows/ci.yml) runs lint, tests, `qlty smells`, `qlty check --no-fix` and Argo offline lint on pull requests to `main`, pushes to `main` and manual runs.
+- Full local qlty scan: `qlty smells --all --include-tests` and `qlty check --all --no-fix`, with [.qlty/qlty.toml](.qlty/qlty.toml).
+- These checks cover code style and manifest structure only. Behaviour is verified by a run on the cluster.
 
 ## Shared instructions
 
