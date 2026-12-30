@@ -1,0 +1,160 @@
+# Frozen copy for poc (2026-12-30): ConfigMap-mounted scripts on the pinned Node image.
+# The shared foreman in steps/foreman/ runs its own image; this one doesn't change.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: foreman-poc
+  namespace: agents
+spec:
+  entrypoint: foreman
+  serviceAccountName: foreman
+  automountServiceAccountToken: false
+  executor:
+    serviceAccountName: argo-executor
+  activeDeadlineSeconds: 300
+  ttlStrategy:
+    secondsAfterCompletion: 300
+  arguments:
+    parameters:
+      - name: workflow-type
+      - name: repository
+      - name: issue
+      - name: planner_model
+        value: openai/gpt-5.2-codex
+      - name: coder_model
+        value: openai/gpt-5.2-codex
+      - name: reviewer_model
+        value: openai/gpt-5.2-codex
+      - name: coder_fix_model
+        value: openai/gpt-5.2-codex
+  templates:
+    # Reuse via templateRef: {name: foreman-poc, template: foreman}.
+    - name: foreman
+      serviceAccountName: foreman
+      automountServiceAccountToken: false
+      executor:
+        serviceAccountName: argo-executor
+      activeDeadlineSeconds: 180
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/repo: "{{inputs.parameters.repository}}"
+      inputs:
+        parameters:
+          # Literal in each calling template, not a Workflow parameter: submitters can't change it.
+          - name: workflow-type
+          - name: repository
+          - name: issue
+          - name: planner_model
+          - name: coder_model
+          - name: reviewer_model
+          - name: coder_fix_model
+          - name: workflows-version
+            default: ""
+          - name: planner_max_turns
+            default: ""
+          - name: coder_max_turns
+            default: ""
+          - name: reviewer_max_turns
+            default: ""
+          - name: coder_fix_max_turns
+            default: ""
+      # Argo mirrors main mounts into wait; remove the credential copies after
+      # pod construction. The executor keeps its own argo-executor API token.
+      podSpecPatch: |
+        containers:
+          - name: wait
+            volumeMounts:
+              - mountPath: /mainctrfs/var/run/secrets/platform-services
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/broker
+                $patch: delete
+              - mountPath: /mainctrfs/mnt/agent-secrets
+                $patch: delete
+      outputs:
+        parameters:
+          - name: run-id
+            valueFrom:
+              path: /tmp/foreman-run-id
+      volumes:
+        - name: foreman-scripts
+          configMap:
+            name: foreman-scripts-poc
+        - name: platform-services-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: platform-services
+                  expirationSeconds: 600
+                  path: token
+        - name: broker-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: token-broker
+                  expirationSeconds: 600
+                  path: token
+        - name: agent-secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: foreman-secrets
+      container:
+        image: node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
+        command: [node, /scripts/foreman.ts]
+        env:
+          - name: GH_TOKEN_BROKER_URL
+            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
+          - name: TLDR_MODEL
+            value: anthropic/claude-haiku-5.5
+          - name: TLDR_REGION
+            value: eu
+          - name: WORKFLOW_TYPE
+            value: "{{inputs.parameters.workflow-type}}"
+          - name: TASK_REPOSITORY
+            value: "{{inputs.parameters.repository}}"
+          - name: TASK_ISSUE
+            value: "{{inputs.parameters.issue}}"
+          - name: PLANNER_MODEL
+            value: "{{inputs.parameters.planner_model}}"
+          - name: CODER_MODEL
+            value: "{{inputs.parameters.coder_model}}"
+          - name: REVIEWER_MODEL
+            value: "{{inputs.parameters.reviewer_model}}"
+          - name: CODER_FIX_MODEL
+            value: "{{inputs.parameters.coder_fix_model}}"
+          - name: WORKFLOWS_VERSION
+            value: "{{inputs.parameters.workflows-version}}"
+          - name: PLANNER_MAX_TURNS
+            value: "{{inputs.parameters.planner_max_turns}}"
+          - name: CODER_MAX_TURNS
+            value: "{{inputs.parameters.coder_max_turns}}"
+          - name: REVIEWER_MAX_TURNS
+            value: "{{inputs.parameters.reviewer_max_turns}}"
+          - name: CODER_FIX_MAX_TURNS
+            value: "{{inputs.parameters.coder_fix_max_turns}}"
+        volumeMounts:
+          - name: foreman-scripts
+            mountPath: /scripts
+            readOnly: true
+          - name: platform-services-token
+            mountPath: /var/run/secrets/platform-services
+            readOnly: true
+          - name: broker-token
+            mountPath: /var/run/secrets/broker
+            readOnly: true
+          - name: agent-secrets
+            mountPath: /mnt/agent-secrets
+            readOnly: true
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: RuntimeDefault

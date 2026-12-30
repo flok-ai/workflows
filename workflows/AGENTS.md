@@ -21,7 +21,7 @@
 
 ## Sharing and divergence
 
-- Workflows change together by default. A change to `steps/foreman/`, `steps/run-reporter/` or `scripts/` reaches every workflow. A change to `defaults.env` or an agent step in `steps/<step>/` reaches every workflow except the frozen `poc`.
+- Workflows change together by default. A change to `steps/foreman/`, `steps/run-reporter/` or `scripts/` reaches every workflow except the frozen `poc`, which has its own copies. A change to `defaults.env` or an agent step in `steps/<step>/` reaches every workflow except the frozen `poc`.
 - When a workflow's agent step diverges, copy only that step folder into `workflows/<name>/<step>/` and add a Bake target `<step>-<name>` (see the commented example in `docker-bake.hcl`). The others keep the shared step.
 - A diverging ConfigMap file is copied into `workflows/<name>/` and generated as a new ConfigMap from the root.
 - A deprecated workflow is frozen by copying its files into its folder, as `poc` is.
@@ -34,7 +34,8 @@ Names are explicit, with no generated suffix or hash. A workflow-specific copy i
 |---|---|
 | `steps/<step>/workflow-template.yaml` | WorkflowTemplate `<step>`, running image `workflows/<step>`, for all six steps including `foreman` and `run-reporter` |
 | `workflows/<name>/workflow.yaml` | WorkflowTemplate `<name>` |
-| `workflows/poc/recipes/`, `workflows/poc/scripts/` | ConfigMaps `recipes-poc`, `agent-scripts-poc` |
+| `workflows/poc/recipes/`, `workflows/poc/scripts/` | ConfigMaps `recipes-poc`, `agent-scripts-poc`, `foreman-scripts-poc`, `run-reporter-scripts-poc` |
+| `workflows/poc/foreman.yaml`, `workflows/poc/run-reporter.yaml` | WorkflowTemplates `foreman-poc`, `run-reporter-poc` |
 | root `kustomization.yaml` literals | ConfigMaps `agent-env`, `agent-git-identity` |
 | `workflows/<name>/<step>/` copied after divergence | WorkflowTemplate and image `<step>-<name>`, for example `reviewer-factory-v1` |
 | `workflows/<name>/<file>` copied after divergence | ConfigMap `<thing>-<name>` |

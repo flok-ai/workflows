@@ -1,5 +1,6 @@
 # Sets workflows-version on every foreman call to $WORKFLOWS_VERSION (git describe).
+# A foreman call references foreman, or a frozen copy named foreman-<workflow>.
 # Kustomize cannot run commands, so make update-workflow applies this after rendering.
 (select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("steps")) |
-  .steps[][] | select(.templateRef.name == "foreman") |
+  .steps[][] | select(.templateRef.name | test("^foreman(-|$)")) |
   .arguments.parameters[] | select(.name == "workflows-version") | .value) = strenv(WORKFLOWS_VERSION)

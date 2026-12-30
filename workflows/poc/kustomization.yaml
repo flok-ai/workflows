@@ -2,4 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - workflow.yaml
+  # Frozen copies of the shared foreman and run-reporter, as WorkflowTemplates foreman-poc and run-reporter-poc.
+  - foreman.yaml
+  - run-reporter.yaml
 # values.env and replacements.yaml are wired in the root kustomization.yaml.
