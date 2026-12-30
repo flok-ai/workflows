@@ -3,7 +3,7 @@
 Each Argo workflow contains steps. There are two types of steps:
 
 > [!NOTE]
-> `make render-workflows` stamps the workflows version onto factory-v1's Node and agent step images. Publish those images from the same clean checkout with `make push-factory-images`, then apply the step templates with `make update-all-workflows`.
+> `make render-workflows` stamps the workflows version onto factory-v1's Node and agent step images. Publish those images from the same clean checkout with `make push-factory-images`, then apply the step templates with `make deploy-factory-v1` or `make preview-factory-v1`. The preview uses suffixed template names and the same image tags.
 
 ## Node steps
 

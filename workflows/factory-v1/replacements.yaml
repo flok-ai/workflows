@@ -1,5 +1,5 @@
 # Copies each key of values-factory-v1 into WorkflowTemplate factory-v1.
-# The root kustomization.yaml builds values-factory-v1 from defaults.env and values.env.
+# The local kustomization builds values-factory-v1 for these replacements.
 # Each target needs value: "" in workflow.yaml so the result stays a string.
 - source:
     kind: ConfigMap
@@ -82,4 +82,4 @@
       fieldPaths:
         - spec.arguments.parameters.[name=coder_fix_max_turns].value
 # No image rules. Step images are set in steps/<step>/workflow-template.yaml
-# and get their tag (the commit) at render time, like workflows-version.
+# and get their tag (the workflows version) from the generated overlay.

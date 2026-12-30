@@ -6,15 +6,17 @@
 
 ```
 factory-v1/
-├── kustomization.yaml     # adds workflow.yaml to the root bundle
-├── values.env             # keys that differ from ../../defaults.env (none yet)
+├── kustomization.yaml     # includes workflow.yaml, steps and ConfigMaps
+├── defaults.env            # model and turn limit defaults
+├── values.env              # overrides to those defaults
+├── overlay/                # template and rules for generated builds
 ├── replacements.yaml      # copies each value into a parameter of workflow.yaml
 └── workflow.yaml          # the plumbing: steps, order, parameters
 ```
 
 How a value gets into the template:
 
-1. The root `kustomization.yaml` merges `defaults.env` and `values.env` into `values-factory-v1`, a `ConfigMap` that exists only during rendering.
+1. The local `kustomization.yaml` merges `defaults.env` and `values.env` into `values-factory-v1`, a `ConfigMap` that exists only during rendering.
 2. `replacements.yaml` copies each key into the matching `value: ""` in `workflow.yaml`.
 3. `make submit-workflow` can still override any parameter for one run.
 
@@ -55,11 +57,11 @@ agentflow TB
 
 | Setting | Where |
 |---|---|
-| Model and turn limit per step | [`../../defaults.env`](../../defaults.env), overridden per workflow in [`values.env`](values.env). Copied into the template by [`replacements.yaml`](replacements.yaml); see [../AGENTS.md](../AGENTS.md). |
+| Model and turn limit per step | [`defaults.env`](defaults.env), overridden in [`values.env`](values.env). Copied into the template by [`replacements.yaml`](replacements.yaml); see [../AGENTS.md](../AGENTS.md). |
 | Recipes, phase scripts, contracts | Baked into each step image from `steps/<step>/` |
 | Image, ServiceAccount, secret mounts, deadline, security context | Each step's `workflow-template.yaml` |
 | `GOOSE_PROVIDER`, `GOOSE_MODE`, `GOOSE_TELEMETRY_ENABLED` | `agent-base` image defaults from 0.6.0 |
-| `GH_TOKEN_BROKER_URL` | `ConfigMap` `agent-env` from the root `kustomization.yaml`, loaded by every agent container |
+| `GH_TOKEN_BROKER_URL` | `ConfigMap` `agent-env` from the local `kustomization.yaml`, loaded by every agent container |
 | `GIT_USER_NAME`, `GIT_USER_EMAIL` | `ConfigMap` `agent-git-identity`, loaded by planner, coder and coder-fix. The reviewer never commits. |
 
 `executor` and `automountServiceAccountToken` are set at workflow level and again in every step template, because workflow-level settings don't travel with `templateRef`.

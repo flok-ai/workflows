@@ -1,0 +1,60 @@
+# Kustomize maps selectors to the original names after applying nameSuffix.
+- source:
+    kind: ConfigMap
+    name: build-version
+    fieldPath: data.version
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.templates.[name=factory-v1].steps.*.[name=foreman].arguments.parameters.[name=workflows-version].value
+    - select:
+        kind: WorkflowTemplate
+        name: foreman
+      fieldPaths:
+        - spec.templates.[name=foreman].container.image
+      options: &image-tag
+        delimiter: ":"
+        index: 1
+    - select:
+        kind: WorkflowTemplate
+        name: run-reporter
+      fieldPaths:
+        - spec.templates.[name=run-reporter].container.image
+      options: *image-tag
+    - select:
+        kind: WorkflowTemplate
+        name: planner
+      fieldPaths:
+        - spec.templates.[name=planner].container.image
+        - spec.templates.[name=planner].initContainers.[name=setup].image
+      options: *image-tag
+    - select:
+        kind: WorkflowTemplate
+        name: coder
+      fieldPaths:
+        - spec.templates.[name=coder].container.image
+      options: *image-tag
+    - select:
+        kind: WorkflowTemplate
+        name: reviewer
+      fieldPaths:
+        - spec.templates.[name=reviewer].container.image
+      options: *image-tag
+    - select:
+        kind: WorkflowTemplate
+        name: coder-fix
+      fieldPaths:
+        - spec.templates.[name=coder-fix].container.image
+      options: *image-tag
+- source:
+    kind: WorkflowTemplate
+    name: factory-v1
+    fieldPath: metadata.name
+  targets:
+    - select:
+        kind: WorkflowTemplate
+        name: factory-v1
+      fieldPaths:
+        - spec.templates.[name=factory-v1].steps.*.[name=foreman].arguments.parameters.[name=workflow-type].value

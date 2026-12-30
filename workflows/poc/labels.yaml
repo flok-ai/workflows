@@ -1,0 +1,10 @@
+apiVersion: builtin
+kind: LabelTransformer
+metadata:
+  name: workflow-status
+labels:
+  flok-ai.com/status: frozen
+fieldSpecs:
+  - kind: WorkflowTemplate
+    path: metadata/labels
+    create: true
