@@ -1,6 +1,6 @@
-# SKETCH: not wired up. Builds one image per step.
-#   docker buildx bake reviewer --load      one step, native architecture, tag "dev"
-#   docker buildx bake                      every step in the default group
+# SKETCH: not wired up. Builds one image per step, for linux/amd64.
+#   docker buildx bake reviewer --load      one step, tag "dev"
+#   docker buildx bake --load               every step in the default group
 
 # Base toolchain for every agent step. Change it here only.
 # ACR tags are immutable. Agent-images release v0.6.0 is tagged agent-base:0.6.0 (no "v").
@@ -11,6 +11,12 @@ variable "AGENT_BASE_IMAGE" {
 # make sets it from git describe; CI sets the full SHA.
 variable "REVISION" {
   default = ""
+}
+
+# agent-base is published for linux/amd64 only, so a native build on Apple silicon finds
+# no base image. Builds there run under emulation.
+variable "PLATFORM" {
+  default = "linux/amd64"
 }
 
 # Local builds use any tag; the render uses the commit.
@@ -31,34 +37,55 @@ target "_agent-step" {
   contexts = {
     shared = "steps/shared"
   }
+  platforms = [PLATFORM]
+  # The base image carries Goose's own labels (title, version, created, …).
+  # Each is overwritten here so a step image doesn't claim to be Goose.
   labels = {
-    "org.opencontainers.image.source"    = "https://github.com/flok-ai/workflows"
-    "org.opencontainers.image.revision"  = REVISION
-    "org.opencontainers.image.base.name" = AGENT_BASE_IMAGE
+    "org.opencontainers.image.created"     = timestamp()
+    "org.opencontainers.image.description" = "flok workflows agent step, built FROM agent-base"
+    "org.opencontainers.image.licenses"    = "AGPL-3.0-only"
+    "org.opencontainers.image.source"      = "https://github.com/flok-ai/workflows"
+    "org.opencontainers.image.url"         = "https://github.com/flok-ai/workflows"
+    "org.opencontainers.image.vendor"      = ""
+    "org.opencontainers.image.version"     = REVISION
+    "org.opencontainers.image.revision"    = REVISION
+    "org.opencontainers.image.base.name"   = AGENT_BASE_IMAGE
   }
 }
 
 target "planner" {
   inherits = ["_agent-step"]
   context  = "steps/planner"
+  labels = {
+    "org.opencontainers.image.title" = "workflows/planner"
+  }
   tags     = ["aisdlctb1fcr.azurecr.io/workflows/planner:${TAG}"]
 }
 
 target "coder" {
   inherits = ["_agent-step"]
   context  = "steps/coder"
+  labels = {
+    "org.opencontainers.image.title" = "workflows/coder"
+  }
   tags     = ["aisdlctb1fcr.azurecr.io/workflows/coder:${TAG}"]
 }
 
 target "reviewer" {
   inherits = ["_agent-step"]
   context  = "steps/reviewer"
+  labels = {
+    "org.opencontainers.image.title" = "workflows/reviewer"
+  }
   tags     = ["aisdlctb1fcr.azurecr.io/workflows/reviewer:${TAG}"]
 }
 
 target "coder-fix" {
   inherits = ["_agent-step"]
   context  = "steps/coder-fix"
+  labels = {
+    "org.opencontainers.image.title" = "workflows/coder-fix"
+  }
   tags     = ["aisdlctb1fcr.azurecr.io/workflows/coder-fix:${TAG}"]
 }
 
@@ -66,5 +93,8 @@ target "coder-fix" {
 # target "reviewer-factory-v1" {
 #   inherits = ["_agent-step"]
 #   context  = "workflows/factory-v1/reviewer"
+#   labels = {
+#     "org.opencontainers.image.title" = "workflows/reviewer-factory-v1"
+#   }
 #   tags     = ["aisdlctb1fcr.azurecr.io/workflows/reviewer-factory-v1:${TAG}"]
 # }
