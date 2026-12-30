@@ -1,0 +1,11 @@
+nameReference:
+  - kind: WorkflowTemplate
+    fieldSpecs:
+      - kind: WorkflowTemplate
+        path: spec/templates/steps/templateRef/name
+  - kind: ConfigMap
+    fieldSpecs:
+      - kind: WorkflowTemplate
+        path: spec/templates/container/envFrom/configMapRef/name
+      - kind: WorkflowTemplate
+        path: spec/templates/initContainers/envFrom/configMapRef/name

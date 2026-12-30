@@ -53,7 +53,7 @@ spec:
               template: foreman
             arguments:
               parameters:
-                # Stamped as literal arguments by make update-workflow.
+                # Stamped as literal arguments by the generated overlay.
                 - name: workflow-type
                   value: factory-v1
                 - name: workflows-version

@@ -10,7 +10,7 @@ TypeScript for the two Node steps, foreman and run-reporter, plus render helpers
 | `foreman.ts`, `foreman-config.ts`, `foreman-issue-context.ts` | [foreman](../steps/foreman/README.md) |
 | `run-reporter.ts` | [run-reporter](../steps/run-reporter/README.md) |
 | `github-context.ts`, `tldr.ts` | both |
-| `stamp-workflows.yq`, `check-template-stamps.yq` | `make render-workflows` |
+| `render-factory-v1.sh`, `check-template-stamps.yq` | `make render-workflows` |
 
 ## Foreman
 

@@ -1,5 +1,29 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: agents
 resources:
   - workflow.yaml
-# values.env and replacements.yaml are wired in the root kustomization.yaml.
+  - ../../steps
+configMapGenerator:
+  - name: agent-env
+    literals:
+      - GH_TOKEN_BROKER_URL=http://github-broker.github-broker.svc.cluster.local/v1/github-token
+  - name: agent-git-identity
+    literals:
+      - GIT_USER_NAME=julieio-goose
+      - GIT_USER_EMAIL=me+goose@julie.io
+  # Render-only values supply parameter defaults via replacements.
+  - name: values-factory-v1
+    envs:
+      - defaults.env
+    options:
+      annotations:
+        config.kubernetes.io/local-config: "true"
+  - name: values-factory-v1
+    behavior: merge
+    envs:
+      - values.env
+generatorOptions:
+  disableNameSuffixHash: true
+replacements:
+  - path: replacements.yaml

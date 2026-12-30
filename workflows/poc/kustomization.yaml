@@ -1,8 +1,53 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: agents
+transformers:
+  - labels.yaml
 resources:
   - workflow.yaml
   # Frozen copies of the shared foreman and run-reporter, as WorkflowTemplates foreman-poc and run-reporter-poc.
   - foreman.yaml
   - run-reporter.yaml
-# values.env and replacements.yaml are wired in the root kustomization.yaml.
+# Its own ConfigMaps, from the frozen copies in this folder: recipes, agent scripts,
+# and the foreman and run-reporter scripts its frozen templates mount.
+configMapGenerator:
+  - name: recipes-poc
+    files:
+      - recipes/planner.yaml
+      - recipes/coder.yaml
+      - recipes/reviewer.yaml
+      - recipes/coder-fix.yaml
+  - name: agent-scripts-poc
+    files:
+      - scripts/report-step.ts
+      - scripts/reviewer.sh
+  - name: foreman-scripts-poc
+    files:
+      - scripts/foreman.ts
+      - scripts/foreman-config.ts
+      - scripts/foreman-issue-context.ts
+      - scripts/github-context.ts
+      - scripts/tldr.ts
+  - name: run-reporter-scripts-poc
+    files:
+      - scripts/run-reporter.ts
+      - scripts/github-context.ts
+      - scripts/tldr.ts
+  - name: agent-env-poc
+    literals:
+      - GH_TOKEN_BROKER_URL=http://github-broker.github-broker.svc.cluster.local/v1/github-token
+  - name: agent-git-identity-poc
+    literals:
+      - GIT_USER_NAME=julieio-goose
+      - GIT_USER_EMAIL=me+goose@julie.io
+  # Render-only values supply parameter defaults via replacements.
+  - name: values-poc
+    envs:
+      - values.env
+    options:
+      annotations:
+        config.kubernetes.io/local-config: "true"
+generatorOptions:
+  disableNameSuffixHash: true
+replacements:
+  - path: replacements.yaml

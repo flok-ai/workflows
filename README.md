@@ -8,7 +8,6 @@ This project is organized as follows:
 
 ```
 .
-├── defaults.env         # model and turn limit per agent step, for every workflow
 ├── docker-bake.hcl      # step image builds and the agent-base tag
 ├── docs/                # decision log
 ├── scripts/             # TypeScript for foreman and run-reporter, render helpers
@@ -53,7 +52,7 @@ Agent steps run in phases: setup, work, handoff, post. Isolated evals run only t
 
 - `workflows/<name>/workflow.yaml` is plumbing: which steps run, in what order, with which parameters.
 - `steps/<step>/workflow-template.yaml` is how a step's pod runs: image, ServiceAccount, secret mounts, deadline. Workflows call it through `templateRef`.
-- Consequence: `make update-workflow` applies only the plumbing. A change to a step template needs `make update-all-workflows`.
+- The factory-v1 base includes the workflow, its six step templates and its ConfigMaps. The generated overlay names and versions these resources together.
 
 > [!IMPORTANT]
 > Legacy [`poc` workflow](workflows/poc/README.md) works differently: its steps are inline, and it mounts recipes and scripts from `ConfigMaps`.
@@ -93,23 +92,38 @@ Workflows share every step by default. When one diverges, only that step is copi
 
 ## Deploy
 
-Needs `kubectl`, `argo` and Mike Farah `yq` v4.
+Use `kubectl` with Kustomize, `argo`, Mike Farah `yq` v4 and `envsubst`. Run Make targets from the repository root. They write the rendered manifests under `builds/<yyyymmdd>-<hhmmss>-<short-sha>/` in UTC. `make render-workflows` renders and lints all variants locally, including from a dirty checkout.
+
+### Production
 
 ```sh
-make update-workflow TEMPLATE=poc   # one workflow; TEMPLATE defaults to factory-v1
-make update-all-workflows           # every workflow, shared step and ConfigMap
+make deploy-factory-v1      # factory-v1, its steps and ConfigMaps
+make deploy-poc             # poc, its frozen steps and ConfigMaps
+make deploy-agent-smoke-test
+make update-all-workflows   # all three workflows
 ```
 
-- Both require a clean checkout. They render the whole bundle, stamp the workflows version on foreman and the step images, and lint before applying. Use `make render-workflows` for local checks with uncommitted changes.
-- Before deploying factory-v1 for a new version, publish its step images from the same commit with `make push-factory-images` and apply the shared step templates with `make update-all-workflows`.
-- `make update-workflow` applies only that workflow's `WorkflowTemplate`.
-- `make update-all-workflows` applies everything. Use it on a new cluster, and when a shared part changed: a step, a script or `defaults.env`.
+- Deploys require a clean checkout. `deploy-factory-v1` and `update-all-workflows` also require `main` to match GitHub's `origin/main`.
+- Before deploying factory-v1, publish its step images from the same commit with `make push-factory-images`. Both production and preview use the same image tag for that commit.
+
+### Branch preview
+
+```sh
+make push-factory-images
+make preview-factory-v1
+make submit-factory-v1-preview REPOSITORY=owner/repo ISSUE=n
+make delete-factory-v1-preview
+```
+
+- A preview works from any clean branch, including `main`, and runs in `agents`. The top-level template, its six step templates and its ConfigMaps get the same seven-character commit suffix.
+- `make preview-factory-v1` renders and lints the new preview, then removes that branch’s previous preview before applying the new one. The branch and preview status labels scope both replacement and deletion.
+- Preview names identify a commit. If two branches point to the same commit, its preview belongs to the branch that deployed it first. Branch names must produce distinct labels after normalization and truncation to 63 characters.
 
 | Setting | Where |
 |---|---|
-| Model and turn limit | [defaults.env](defaults.env); `workflows/<name>/values.env` for keys that differ in one workflow |
-| How values reach each template | `workflows/<name>/replacements.yaml`; see [workflows/AGENTS.md](workflows/AGENTS.md) |
-| One run only | `make submit-workflow` variables such as `CODER_MAX_TURNS` |
+| Model and turn limits | [factory-v1 defaults](workflows/factory-v1/defaults.env) and its local `values.env` |
+| How values reach each template | `workflows/<name>/replacements.yaml` |
+| One run | Make variables such as `CODER_MAX_TURNS` |
 
 ## Submit a run
 

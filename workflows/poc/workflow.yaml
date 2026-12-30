@@ -21,7 +21,7 @@ spec:
     parameters:
       - name: repository
       - name: issue
-      # Defaults come from defaults.env and values.env at render time. Kustomize
+      # Defaults come from values.env at render time. Kustomize
       # overwrites each "" and keeps it a string, which Argo's full CRD schema requires.
       - name: planner_model
         value: ""
@@ -48,7 +48,7 @@ spec:
               template: foreman
             arguments:
               parameters:
-                # Stamped as literal arguments by make update-workflow.
+                # Stamped as literal arguments by make render-poc.
                 - name: workflow-type
                   value: poc
                 - name: workflows-version
@@ -193,7 +193,7 @@ spec:
               printf '%s\n' "$?" > /workspace/.planner-prepare-exit-code
           envFrom:
             - configMapRef:
-                name: agent-env
+                name: agent-env-poc
           env:
             - name: TASK_REPOSITORY
               value: "{{workflow.parameters.repository}}"
@@ -235,9 +235,9 @@ spec:
             exit "$exit_code"
         envFrom:
           - configMapRef:
-              name: agent-env
+              name: agent-env-poc
           - configMapRef:
-              name: agent-git-identity
+              name: agent-git-identity-poc
         env:
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
@@ -360,9 +360,9 @@ spec:
             exit "$exit_code"
         envFrom:
           - configMapRef:
-              name: agent-env
+              name: agent-env-poc
           - configMapRef:
-              name: agent-git-identity
+              name: agent-git-identity-poc
         env:
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
@@ -471,7 +471,7 @@ spec:
         args: [sh, /scripts/reviewer.sh]
         envFrom:
           - configMapRef:
-              name: agent-env
+              name: agent-env-poc
         env:
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"
@@ -587,9 +587,9 @@ spec:
             exit "$exit_code"
         envFrom:
           - configMapRef:
-              name: agent-env
+              name: agent-env-poc
           - configMapRef:
-              name: agent-git-identity
+              name: agent-git-identity-poc
         env:
           - name: TASK_REPOSITORY
             value: "{{workflow.parameters.repository}}"

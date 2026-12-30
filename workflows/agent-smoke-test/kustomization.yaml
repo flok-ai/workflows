@@ -1,5 +1,20 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: agents
+labels:
+  - pairs:
+      flok-ai.com/status: active
 resources:
   - workflow.yaml
-# values.env and replacements.yaml are wired in the root kustomization.yaml.
+configMapGenerator:
+  # Render-only values supply parameter defaults via replacements.
+  - name: values-agent-smoke-test
+    envs:
+      - values.env
+    options:
+      annotations:
+        config.kubernetes.io/local-config: "true"
+generatorOptions:
+  disableNameSuffixHash: true
+replacements:
+  - path: replacements.yaml

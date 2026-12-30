@@ -1,0 +1,4 @@
+# The frozen workflow still reports the checkout version on each run.
+(select(.kind == "WorkflowTemplate" and .metadata.name == "poc") |
+  .spec.templates[] | select(.name == "poc" and has("steps")) | .steps[][] | select(.templateRef.name == "foreman-poc") |
+  .arguments.parameters[] | select(.name == "workflows-version") | .value) = strenv(WORKFLOWS_VERSION)

@@ -1,5 +1,5 @@
 # Reports each invalid foreman call and each step image without the expected tag.
-# A foreman call references foreman, or a frozen copy named foreman-<workflow>.
+# A foreman call references foreman, foreman-poc or a preview foreman-<short-sha>.
 # Run with yq eval-all so all documents are checked together.
 [
   select(.kind == "WorkflowTemplate") | .metadata.name as $template |

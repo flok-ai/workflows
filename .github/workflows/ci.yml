@@ -66,7 +66,10 @@ jobs:
           echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
           sudo install -m 0755 kubectl /usr/local/bin/kubectl
 
-      - name: Lint rendered ConfigMap bundle
+      - name: Install envsubst
         run: |
-          kubectl kustomize . > "$RUNNER_TEMP/foreman-manifests.yaml"
-          argo lint --offline "$RUNNER_TEMP/foreman-manifests.yaml"
+          sudo apt-get update
+          sudo apt-get install --yes gettext-base
+
+      - name: Build and lint workflow manifests
+        run: make render-workflows

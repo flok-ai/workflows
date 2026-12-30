@@ -1,5 +1,5 @@
 # Copies each key of values-agent-smoke-test into WorkflowTemplate agent-smoke-test.
-# The root kustomization.yaml builds values-agent-smoke-test from defaults.env and values.env.
+# The local kustomization builds values-agent-smoke-test for these replacements.
 # Every agent container runs AGENT_BASE_IMAGE.
 - source:
     kind: ConfigMap

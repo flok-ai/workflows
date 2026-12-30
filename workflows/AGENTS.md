@@ -2,43 +2,22 @@
 
 ## How workflows are wired
 
-- Render and apply only from the repository root: `kubectl kustomize .`, `make update-workflow` or `make update-all-workflows`. `make update-workflow` applies only one WorkflowTemplate; changes to shared steps (including `steps/<step>/workflow-template.yaml`), scripts or ConfigMaps need `make update-all-workflows`. A workflow folder rendered alone keeps its `""` placeholders, which looks valid and is wrong.
-- The root `kustomization.yaml` bundles the shared parts (the step templates in `steps/`, `agent-env`, `agent-git-identity`) and each `workflows/<name>/` folder.
-- Agent steps get their recipe and scripts from their step image, built by `docker-bake.hcl` from `steps/<step>/`. Only `poc` still mounts them from ConfigMaps.
-- A kustomization reads files only inside its own folder. Shared files live at the root, and the root generates their ConfigMaps.
-- Do not use `--load-restrictor LoadRestrictionsNone`, Kustomize components or `nameSuffix`. Don't use a mechanism that is broader than the problem.
+- Run Make targets from the repository root. `make render-workflows` builds and lints production factory-v1, a factory-v1 preview, poc and agent-smoke-test. Deploy targets apply the selected renders together with their dependencies.
+- `workflows/factory-v1/` is the base. It includes `../../steps`, which lists the six step templates. Agent steps get recipes and scripts from their step images, built by `docker-bake.hcl`. The frozen poc mounts its own recipes and scripts from ConfigMaps.
+- poc and agent-smoke-test render from their own Kustomizations. poc generates `agent-env-poc` and `agent-git-identity-poc` so it can be deployed or removed independently of factory-v1.
+- A Kustomization can reference another Kustomization directory. It can only read plain files, including replacement and generator inputs, from inside its own directory. Keep the default load restrictor and avoid Kustomize components.
 
-## Values
+## Values and versions
 
-- `defaults.env` at the root holds the defaults for every workflow. `workflows/<name>/values.env` lists only the keys that differ for that workflow.
-- The root builds a render-only ConfigMap `values-<name>` from `defaults.env`, then merges `values.env` on top (`behavior: merge`). The `config.kubernetes.io/local-config` annotation keeps it off the cluster.
-- `workflows/<name>/replacements.yaml` copies each key into WorkflowTemplate `<name>`. The root lists it under `replacements`.
-- Every value is a string. Turn limits reach containers as `STEP_MAX_TURNS`, Kubernetes accepts only strings as environment variable values, and Argo's full CRD schema types parameter `value` as a string.
-- Give every replacement target an existing `value: ""` (or `image: ""`, or annotation `""`). A value created with `options.create: true` loses its quotes, so `"60"` renders as the number `60`.
-- The agent-base tag lives in `docker-bake.hcl` for step images. Only `poc` and `agent-smoke-test` still set `AGENT_BASE_IMAGE` in their `values.env`: it sets their agent container images, and in `poc` its `agent-base:<tag>` part sets `flok-ai.com/agent-image`. Pin by tag; ACR tags are immutable.
-- Add a parameter or a workflow in all three places: `defaults.env`, the root generators, and the workflow's `replacements.yaml`.
-- Kustomize cannot run commands. `make render-workflows` stamps foreman's `workflows-version` and the step image tags from `git describe` after Kustomize (`scripts/stamp-workflows.yq`). Keep `workflow-type` a literal equal to the WorkflowTemplate name.
+- `workflows/factory-v1/defaults.env` holds factory-v1 defaults. Its `values.env` lists overrides and merges onto the defaults with `behavior: merge`. poc and agent-smoke-test keep all their values in their own `values.env`.
+- A workflow's Kustomization generates `values-<name>`. The `config.kubernetes.io/local-config` annotation keeps it off the cluster. The local `replacements.yaml` copies each value into its template.
+- Keep parameter defaults as strings. Give each replacement target an existing `value: ""` (or `image: ""`, or annotation `""`). A field created with `options.create: true` can render a value like `"60"` as a number.
+- The agent-base tag for step images lives in `docker-bake.hcl`. poc and agent-smoke-test set `AGENT_BASE_IMAGE` in their own `values.env` because they run agent-base directly. Pin by immutable tag.
+- The generated factory-v1 overlay uses a render-only `build-version` ConfigMap to set the step image tags, including the planner setup container, and foreman's `workflows-version` argument from `git describe`. Foreman's `workflow-type` comes from the rendered WorkflowTemplate name. For poc, `make render-poc` sets foreman's version on the standalone render.
 
-## Sharing and divergence
+## Sharing and preview names
 
-- Workflows change together by default. A change to `steps/foreman/`, `steps/run-reporter/` or `scripts/` reaches every workflow except the frozen `poc`, which has its own copies. A change to `defaults.env` or an agent step in `steps/<step>/` reaches every workflow except the frozen `poc`.
-- When a workflow's agent step diverges, copy only that step folder into `workflows/<name>/<step>/` and add a Bake target `<step>-<name>` (see the commented example in `docker-bake.hcl`). The others keep the shared step.
-- A diverging ConfigMap file is copied into `workflows/<name>/` and generated as a new ConfigMap from the root.
-- A deprecated workflow is frozen by copying its files into its folder, as `poc` is.
-
-## Names on the cluster
-
-Names are explicit, with no generated suffix or hash. A workflow-specific copy is named `<thing>-<workflow>`.
-
-| Repository | Cluster (namespace `agents`) |
-|---|---|
-| `steps/<step>/workflow-template.yaml` | WorkflowTemplate `<step>`, running image `workflows/<step>`, for all six steps including `foreman` and `run-reporter` |
-| `workflows/<name>/workflow.yaml` | WorkflowTemplate `<name>` |
-| `workflows/poc/recipes/`, `workflows/poc/scripts/` | ConfigMaps `recipes-poc`, `agent-scripts-poc`, `foreman-scripts-poc`, `run-reporter-scripts-poc` |
-| `workflows/poc/foreman.yaml`, `workflows/poc/run-reporter.yaml` | WorkflowTemplates `foreman-poc`, `run-reporter-poc` |
-| root `kustomization.yaml` literals | ConfigMaps `agent-env`, `agent-git-identity` |
-| `workflows/<name>/<step>/` copied after divergence | WorkflowTemplate and image `<step>-<name>`, for example `reviewer-factory-v1` |
-| `workflows/<name>/<file>` copied after divergence | ConfigMap `<thing>-<name>` |
-| `defaults.env` + `workflows/<name>/values.env` | none: `values-<name>` exists only during rendering |
-
-- Applying replaces shared ConfigMaps for every workflow at once. Pods read them when they start, so steps of a run in progress that start after an apply use the new content.
+- Workflows share the step templates and scripts by default. A workflow with a diverging agent step can copy the step into its own folder and add a Bake target `<step>-<workflow>`. poc keeps its frozen copies.
+- Production uses the plain names `factory-v1`, `planner`, `coder`, `reviewer`, `coder-fix`, `foreman` and `run-reporter`. poc keeps `poc`, `foreman-poc`, `run-reporter-poc` and its own script and recipe ConfigMaps.
+- Only the generated factory-v1 preview overlay sets `nameSuffix`. Its custom name references keep `templateRef.name` and the step ConfigMap references pointed at resources with the same commit suffix. Template names within a WorkflowTemplate and image repositories stay the same.
+- Factory-v1 deploys label their resources with status, normalized branch, commit and workflows version. Preview cleanup selects both `flok-ai.com/status=preview` and the branch label. poc's templates are `frozen` and agent-smoke-test is `active`.
