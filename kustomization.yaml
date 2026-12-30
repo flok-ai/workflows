@@ -9,8 +9,8 @@ resources:
   - workflows/poc
   - workflows/factory-v1
   - workflows/agent-smoke-test
-# Shared ConfigMaps. A workflow folder cannot read files outside itself,
-# so ConfigMaps built from scripts/ and recipes/ are generated here.
+# ConfigMaps. A workflow folder cannot read files outside itself,
+# so ConfigMaps built from files in other folders are generated here.
 configMapGenerator:
   - name: foreman-scripts
     files:
@@ -24,18 +24,8 @@ configMapGenerator:
       - scripts/run-reporter.ts
       - scripts/github-context.ts
       - scripts/tldr.ts
-  - name: agent-scripts
-    files:
-      - scripts/report-step.ts
-      - scripts/reviewer.sh
-  # Shared by every workflow until one diverges; see workflows/AGENTS.md.
-  - name: recipes
-    files:
-      - recipes/planner.yaml
-      - recipes/coder.yaml
-      - recipes/reviewer.yaml
-      - recipes/coder-fix.yaml
   # poc is frozen on agent-base: its own copies of the recipes and agent scripts.
+  # Other workflows get recipes and scripts from their step images (steps/<step>/).
   - name: agent-scripts-poc
     files:
       - workflows/poc/scripts/report-step.ts

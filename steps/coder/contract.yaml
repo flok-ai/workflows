@@ -1,0 +1,19 @@
+# SKETCH. Interface of the coder step.
+contract: 1
+step: coder
+
+# The coder fetches its plan, clones and pushes inside its recipe today, so it has no
+# file inputs yet. Moving that into setup and handoff phases is separate work.
+inputs: []
+
+outputs:
+  - path: /workspace/.pr-url
+    format: URL of the pull request the coder opened
+  - path: /workspace/summary.md
+    required: false
+    format: Four-part step summary, at most 1,500 characters
+
+outcome:
+  success: Exit code 0 and `.pr-url` is not empty
+  exit-codes:
+    143: ended by SIGTERM

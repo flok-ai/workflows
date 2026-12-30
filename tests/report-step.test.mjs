@@ -3,7 +3,7 @@ import childProcess from 'node:child_process';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
-import { reportStep } from '../scripts/report-step.ts';
+import { reportStep } from '../steps/shared/report-step.ts';
 
 const startedAt = '2026-01-01T00:00:00Z';
 const transcript = Buffer.from('{"accumulated_usage":{"input_tokens":4,"output_tokens":2,"cache_write_input_tokens":0}}');
