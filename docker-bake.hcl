@@ -42,7 +42,7 @@ target "_agent-step" {
   # Each is overwritten here so a step image doesn't claim to be Goose.
   labels = {
     "org.opencontainers.image.created"     = timestamp()
-    "org.opencontainers.image.description" = "flok workflows agent step, built FROM agent-base"
+    "org.opencontainers.image.description" = "Flok workflows agent step, built FROM agent-base"
     "org.opencontainers.image.licenses"    = "AGPL-3.0-only"
     "org.opencontainers.image.source"      = "https://github.com/flok-ai/workflows"
     "org.opencontainers.image.url"         = "https://github.com/flok-ai/workflows"
@@ -57,7 +57,7 @@ target "planner" {
   inherits = ["_agent-step"]
   context  = "steps/planner"
   labels = {
-    "org.opencontainers.image.title" = "workflows/planner"
+    "org.opencontainers.image.title" = "flok/planner"
   }
   tags     = ["aisdlctb1fcr.azurecr.io/workflows/planner:${TAG}"]
 }
@@ -66,7 +66,7 @@ target "coder" {
   inherits = ["_agent-step"]
   context  = "steps/coder"
   labels = {
-    "org.opencontainers.image.title" = "workflows/coder"
+    "org.opencontainers.image.title" = "flok/coder"
   }
   tags     = ["aisdlctb1fcr.azurecr.io/workflows/coder:${TAG}"]
 }
@@ -75,7 +75,7 @@ target "reviewer" {
   inherits = ["_agent-step"]
   context  = "steps/reviewer"
   labels = {
-    "org.opencontainers.image.title" = "workflows/reviewer"
+    "org.opencontainers.image.title" = "flok/reviewer"
   }
   tags     = ["aisdlctb1fcr.azurecr.io/workflows/reviewer:${TAG}"]
 }
@@ -84,7 +84,7 @@ target "coder-fix" {
   inherits = ["_agent-step"]
   context  = "steps/coder-fix"
   labels = {
-    "org.opencontainers.image.title" = "workflows/coder-fix"
+    "org.opencontainers.image.title" = "flok/coder-fix"
   }
   tags     = ["aisdlctb1fcr.azurecr.io/workflows/coder-fix:${TAG}"]
 }
@@ -94,7 +94,7 @@ target "coder-fix" {
 #   inherits = ["_agent-step"]
 #   context  = "workflows/factory-v1/reviewer"
 #   labels = {
-#     "org.opencontainers.image.title" = "workflows/reviewer-factory-v1"
+#     "org.opencontainers.image.title" = "flok/reviewer-factory-v1"
 #   }
 #   tags     = ["aisdlctb1fcr.azurecr.io/workflows/reviewer-factory-v1:${TAG}"]
 # }
