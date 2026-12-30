@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## Recipes
+
+- Turn limits go to `goose run --max-turns`. Setting a recipe's `max_turns` has no effect.
+
 ## Contracts
 
 `steps/<step>/contract.yaml` describes a step's inputs, outputs and outcome.

@@ -139,9 +139,6 @@ make submit-workflow \
 | `reviewer_max_turns` | `50` | `REVIEWER_MAX_TURNS` |
 | `coder_fix_max_turns` | `100` | `CODER_FIX_MAX_TURNS` |
 
-- Turn limits go to `goose run --max-turns`. A recipe's `settings.max_turns` has no effect.
-- A model must be listed in agent-base's provider file, or Goose falls back to a 128,000-token context.
-
 Override example:
 
 ```sh
