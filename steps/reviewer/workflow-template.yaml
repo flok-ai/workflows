@@ -1,0 +1,117 @@
+# SKETCH: the reviewer as its own WorkflowTemplate, called through templateRef.
+# Everything about running the reviewer lives here; the workflow passes parameters.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: reviewer
+  namespace: agents
+spec:
+  templates:
+    - name: reviewer
+      inputs:
+        parameters:
+          - name: repository
+          - name: issue
+          - name: pr-url
+          - name: model
+          - name: max-turns
+      outputs:
+        parameters:
+          - name: verdict
+            valueFrom:
+              path: /workspace/.review-verdict
+
+      # Workflow-level settings don't travel through templateRef, so each step repeats them.
+      serviceAccountName: reviewer
+      automountServiceAccountToken: false
+      executor:
+        serviceAccountName: argo-executor
+      securityContext:
+        fsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      activeDeadlineSeconds: 300
+
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/model: "{{inputs.parameters.model}}"
+          flok-ai.com/repo: "{{inputs.parameters.repository}}"
+
+      # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
+      podSpecPatch: |
+        containers:
+          - name: wait
+            volumeMounts:
+              - mountPath: /mainctrfs/mnt/agent-secrets
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/platform-services
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/broker
+                $patch: delete
+
+      volumes:
+        - name: workspace
+          emptyDir: {}
+        - name: agent-secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: reviewer-secrets
+        - name: broker-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: token-broker
+                  expirationSeconds: 600
+                  path: token
+        - name: platform-services-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: platform-services
+                  expirationSeconds: 600
+                  path: token
+
+      container:
+        image: aisdlctb1fcr.azurecr.io/workflows/reviewer:<commit>    # stamped at render
+        workingDir: /workspace
+        command: [/usr/local/bin/agent-entrypoint]
+        args: [reviewer-entrypoint, run]                              # setup, work, handoff, post
+        # No git identity: the reviewer never commits.
+        envFrom:
+          - configMapRef:
+              name: agent-env
+        env:
+          - name: TASK_REPOSITORY
+            value: "{{inputs.parameters.repository}}"
+          - name: TASK_ISSUE
+            value: "{{inputs.parameters.issue}}"
+          - name: TASK_PR_URL
+            value: "{{inputs.parameters.pr-url}}"
+          - name: GOOSE_MODEL
+            value: "{{inputs.parameters.model}}"
+          - name: STEP_MAX_TURNS
+            value: "{{inputs.parameters.max-turns}}"
+        volumeMounts:
+          - name: workspace
+            mountPath: /workspace
+          - name: agent-secrets
+            mountPath: /mnt/agent-secrets
+            readOnly: true
+          - name: platform-services-token
+            mountPath: /var/run/secrets/platform-services
+            readOnly: true
+          - name: broker-token
+            mountPath: /var/run/secrets/broker
+            readOnly: true
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
