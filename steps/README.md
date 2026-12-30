@@ -2,18 +2,18 @@
 
 Each Argo workflow contains steps. There are two types of steps:
 
-## ConfigMap-based steps (legacy)
+## Node steps
 
-[foreman.yaml](foreman.yaml) and [run-reporter.yaml](run-reporter.yaml) are `WorkflowTemplates`.
+[foreman](foreman/README.md) and [run-reporter](run-reporter/README.md) are `WorkflowTemplates` with their own images too.
 
 They are not agents, but rather
 - TypeScript from `scripts/`
-- uses pinned Node image,
-- mounted from `ConfigMaps`.
+- baked into an image `FROM` the pinned Node image (`NODE_IMAGE` in [docker-bake.hcl](../docker-bake.hcl))
+- with no phases, recipe or contract.
 
-They predate step images. They will be converted to images too.
+Like the agent step images, they aren't published yet.
 
-## Image-based steps (default)
+## Agent steps
 
 Each agent step (`planner`, `coder`, `reviewer`, `coder-fix`) has its own folder and its own container image.
 

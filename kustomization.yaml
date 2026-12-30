@@ -2,10 +2,9 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: agents
 resources:
-  # Shared steps, called from workflows with templateRef.
-  - steps/foreman.yaml
-  - steps/run-reporter.yaml
-  # Agent steps as WorkflowTemplates, each running its own step image.
+  # Every step is a WorkflowTemplate running its own step image, called through templateRef.
+  - steps/foreman/workflow-template.yaml
+  - steps/run-reporter/workflow-template.yaml
   - steps/planner/workflow-template.yaml
   - steps/coder/workflow-template.yaml
   - steps/reviewer/workflow-template.yaml
@@ -17,24 +16,25 @@ resources:
 # ConfigMaps. A workflow folder cannot read files outside itself,
 # so ConfigMaps built from files in other folders are generated here.
 configMapGenerator:
-  - name: foreman-scripts
-    files:
-      - scripts/foreman.ts
-      - scripts/foreman-config.ts
-      - scripts/foreman-issue-context.ts
-      - scripts/github-context.ts
-      - scripts/tldr.ts
-  - name: run-reporter-scripts
-    files:
-      - scripts/run-reporter.ts
-      - scripts/github-context.ts
-      - scripts/tldr.ts
-  # poc is frozen on agent-base: its own copies of the recipes and agent scripts.
+  # poc is frozen on agent-base: its own copies of the recipes and agent scripts,
+  # and of the foreman and run-reporter scripts its frozen templates mount.
   # Other workflows get recipes and scripts from their step images (steps/<step>/).
   - name: agent-scripts-poc
     files:
       - workflows/poc/scripts/report-step.ts
       - workflows/poc/scripts/reviewer.sh
+  - name: foreman-scripts-poc
+    files:
+      - workflows/poc/scripts/foreman.ts
+      - workflows/poc/scripts/foreman-config.ts
+      - workflows/poc/scripts/foreman-issue-context.ts
+      - workflows/poc/scripts/github-context.ts
+      - workflows/poc/scripts/tldr.ts
+  - name: run-reporter-scripts-poc
+    files:
+      - workflows/poc/scripts/run-reporter.ts
+      - workflows/poc/scripts/github-context.ts
+      - workflows/poc/scripts/tldr.ts
   - name: recipes-poc
     files:
       - workflows/poc/recipes/planner.yaml

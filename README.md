@@ -12,7 +12,7 @@ This project is organized as follows:
 ├── docker-bake.hcl      # step image builds and the agent-base tag
 ├── docs/                # decision log
 ├── scripts/             # TypeScript for foreman and run-reporter, render helpers
-├── steps/               # one folder per agent step, plus foreman and run-reporter
+├── steps/               # one folder per step
 │   ├── planner/
 │   ├── coder/
 │   ├── reviewer/
@@ -42,8 +42,8 @@ flowchart LR
 ```
 
 - Each box is a step, and each step runs in its own pod.
-- `foreman` and `run-reporter` are ConfigMap-based: [scripts/README.md](scripts/README.md).
-- The four agent steps are image-based: [steps/README.md](steps/README.md).
+- Every step has its own image: [steps/README.md](steps/README.md).
+- `foreman` and `run-reporter` run TypeScript on Node: [scripts/README.md](scripts/README.md). The other four are agents.
 
 ### Phases
 
@@ -68,7 +68,8 @@ There are three version numbers, all different.
    - Pinned in [docker-bake.hcl](docker-bake.hcl).
    - Git release `v0.6.0` – prefixed with a `v`
    - Image tag `agent-base:0.6.0` – _without_ the `v` prefix
-2. **[Step image](./steps/) tag:** one image per agent step
+2. **[Step image](./steps/) tag:** one image per step
+   - Agent steps build `FROM` agent-base. Foreman and run-reporter build `FROM` the Node image pinned by digest in [docker-bake.hcl](docker-bake.hcl).
    - Tagged with this repository's commit
    - Local builds (used for evals) are tagged `local`
 

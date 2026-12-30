@@ -1,0 +1,11 @@
+# check=skip=InvalidDefaultArgInFrom
+# Run-reporter: reports the run outcome to platform-services. Node only, no agent.
+# No default on purpose: docker-bake.hcl sets NODE_IMAGE, the only place it is defined.
+ARG NODE_IMAGE
+FROM ${NODE_IMAGE}
+
+# scripts is a Bake named context (docker-bake.hcl), not a FROM stage, which hadolint can't see.
+# hadolint ignore=DL3022
+COPY --from=scripts run-reporter.ts github-context.ts tldr.ts /opt/flok/
+# Numeric, like runAsUser and runAsGroup in workflow-template.yaml: the image's node user.
+USER 1000:1000

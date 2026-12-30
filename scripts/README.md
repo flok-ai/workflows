@@ -1,14 +1,14 @@
 # Scripts
 
-TypeScript for the two ConfigMap-based steps, plus render helpers.
+TypeScript for the two Node steps, foreman and run-reporter, plus render helpers.
 
 - Node 24 runs the TypeScript directly (native type stripping). No runtime npm dependencies.
-- The root `kustomization.yaml` packs the files into `ConfigMaps` that the step templates mount.
+- Each step's `Dockerfile` copies only the files it needs into its image, at `/opt/flok/`.
 
 | File | Used by |
 |---|---|
-| `foreman.ts`, `foreman-config.ts`, `foreman-issue-context.ts` | [foreman](../steps/foreman.yaml) |
-| `run-reporter.ts` | [run-reporter](../steps/run-reporter.yaml) |
+| `foreman.ts`, `foreman-config.ts`, `foreman-issue-context.ts` | [foreman](../steps/foreman/README.md) |
+| `run-reporter.ts` | [run-reporter](../steps/run-reporter/README.md) |
 | `github-context.ts`, `tldr.ts` | both |
 | `stamp-workflows.yq`, `check-template-stamps.yq` | `make render-workflows` |
 

@@ -10,7 +10,11 @@ The first issue-to-PR workflow, formerly `initial-release`. Frozen since 2026-12
 - [values.env](values.env) pins every value, including `AGENT_BASE_IMAGE`, so changes to `defaults.env` don't reach it.
 - [recipes/](recipes/) → `ConfigMap` `recipes-poc`
 - [scripts/](scripts/) (`report-step.ts`, `reviewer.sh`) → `ConfigMap` `agent-scripts-poc`
-- Shared with other workflows: `foreman`, `run-reporter`, `agent-env`, `agent-git-identity`
+- [foreman.yaml](foreman.yaml), [run-reporter.yaml](run-reporter.yaml) → `WorkflowTemplates` `foreman-poc`, `run-reporter-poc`, on the pinned Node image
+  - their TypeScript in [scripts/](scripts/) → `ConfigMaps` `foreman-scripts-poc`, `run-reporter-scripts-poc`
+- Shared with other workflows: `agent-env`, `agent-git-identity`
+
+The frozen copies keep `poc` deployable from this repository, for example on a recreated cluster, while the shared steps change.
 
 ## Agent execution
 

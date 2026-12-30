@@ -28,3 +28,4 @@ The first workflow, called `initial-release` until it was renamed on 2026-12-29.
 
 - Agent steps run the plain `agent-base` image, with steps inline in its `workflow.yaml`.
 - Recipes and scripts are mounted from `ConfigMaps`, built from its own copies in `poc/`.
+- It has its own frozen copies of foreman and run-reporter: `foreman-poc` and `run-reporter-poc`.

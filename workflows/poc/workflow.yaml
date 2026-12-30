@@ -44,7 +44,7 @@ spec:
       steps:
         - - name: foreman
             templateRef:
-              name: foreman
+              name: foreman-poc
               template: foreman
             arguments:
               parameters:
@@ -94,7 +94,7 @@ spec:
       steps:
         - - name: run-reporter
             templateRef:
-              name: run-reporter
+              name: run-reporter-poc
               template: run-reporter
             arguments:
               parameters:

@@ -1,10 +1,11 @@
 # Fails with one line per foreman call whose workflows-version is not $WORKFLOWS_VERSION,
 # or whose workflow-type is not the name of its WorkflowTemplate.
+# A foreman call references foreman, or a frozen copy named foreman-<workflow>.
 # Run with yq eval-all so all documents are checked together.
 [
   select(.kind == "WorkflowTemplate") | .metadata.name as $template |
   .spec.templates[].steps[]?[]? |
-  select(.templateRef.name == "foreman") |
+  select(.templateRef.name | test("^foreman(-|$)")) |
   select((.arguments.parameters // []) |
     (any_c(.name == "workflows-version" and .value == strenv(WORKFLOWS_VERSION)) and
       any_c(.name == "workflow-type" and .value == $template)) | not) |

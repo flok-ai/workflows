@@ -8,13 +8,20 @@ variable "AGENT_BASE_IMAGE" {
   default = "aisdlctb1fcr.azurecr.io/agent-base:0.6.0"
 }
 
+# Base for foreman and run-reporter, which run TypeScript and no agent. Change it here only.
+# Pinned by digest, as the templates pinned it before these steps had images.
+variable "NODE_IMAGE" {
+  default = "node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205"
+}
+
 # make sets it from git describe; CI sets the full SHA.
 variable "REVISION" {
   default = ""
 }
 
 # agent-base is published for linux/amd64 only, so a native build on Apple silicon finds
-# no base image. Builds there run under emulation.
+# no base image. Builds there run under emulation. The cluster runs linux/amd64, so the
+# Node step images use the same platform.
 variable "PLATFORM" {
   default = "linux/amd64"
 }
@@ -26,7 +33,7 @@ variable "TAG" {
 }
 
 group "default" {
-  targets = ["planner", "coder", "reviewer", "coder-fix"]
+  targets = ["foreman", "planner", "coder", "reviewer", "coder-fix", "run-reporter"]
 }
 
 # Shared by every agent step image. Targets starting with _ are only inherited.
@@ -88,6 +95,47 @@ target "coder-fix" {
     "org.opencontainers.image.title" = "flok/coder-fix"
   }
   tags     = ["aisdlctb1fcr.azurecr.io/workflows/coder-fix:${TAG}"]
+}
+
+# Shared by foreman and run-reporter: TypeScript from scripts/ on the pinned Node image.
+target "_node-step" {
+  args = {
+    NODE_IMAGE = NODE_IMAGE
+  }
+  # Each image copies only its own files from scripts/, read through COPY --from=scripts.
+  contexts = {
+    scripts = "scripts"
+  }
+  platforms = [PLATFORM]
+  labels = {
+    "org.opencontainers.image.created"     = timestamp()
+    "org.opencontainers.image.description" = "Flok workflows step, built FROM the pinned Node image"
+    "org.opencontainers.image.licenses"    = "AGPL-3.0-only"
+    "org.opencontainers.image.source"      = "https://github.com/flok-ai/workflows"
+    "org.opencontainers.image.url"         = "https://github.com/flok-ai/workflows"
+    "org.opencontainers.image.vendor"      = ""
+    "org.opencontainers.image.version"     = REVISION
+    "org.opencontainers.image.revision"    = REVISION
+    "org.opencontainers.image.base.name"   = NODE_IMAGE
+  }
+}
+
+target "foreman" {
+  inherits = ["_node-step"]
+  context  = "steps/foreman"
+  labels = {
+    "org.opencontainers.image.title" = "flok/foreman"
+  }
+  tags     = ["aisdlctb1fcr.azurecr.io/workflows/foreman:${TAG}"]
+}
+
+target "run-reporter" {
+  inherits = ["_node-step"]
+  context  = "steps/run-reporter"
+  labels = {
+    "org.opencontainers.image.title" = "flok/run-reporter"
+  }
+  tags     = ["aisdlctb1fcr.azurecr.io/workflows/run-reporter:${TAG}"]
 }
 
 # Only on divergence: the copy lives in workflows/<name>/<step>/.

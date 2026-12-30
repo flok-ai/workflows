@@ -1,0 +1,97 @@
+# Argo onExit hook; trusted step like foreman, reports the run outcome and pull request context
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: run-reporter
+  namespace: agents
+spec:
+  templates:
+    - name: run-reporter
+      serviceAccountName: run-reporter
+      automountServiceAccountToken: false
+      executor:
+        serviceAccountName: argo-executor
+      activeDeadlineSeconds: 60
+      metadata:
+        labels:
+          azure.workload.identity/use: "true"
+        annotations:
+          azure.workload.identity/skip-containers: "init;wait"
+          flok-ai.com/repo: "{{inputs.parameters.repository}}"
+      inputs:
+        parameters:
+          - name: repository
+          - name: status
+          - name: duration
+          - name: failures
+          - name: pr-url
+      # Argo mirrors main mounts into wait; remove the credential copies after
+      # pod construction. The executor keeps its own argo-executor API token.
+      podSpecPatch: |
+        containers:
+          - name: wait
+            volumeMounts:
+              - mountPath: /mainctrfs/var/run/secrets/platform-services
+                $patch: delete
+              - mountPath: /mainctrfs/var/run/secrets/broker
+                $patch: delete
+              - mountPath: /mainctrfs/mnt/agent-secrets
+                $patch: delete
+      volumes:
+        - name: platform-services-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: platform-services
+                  expirationSeconds: 600
+                  path: token
+        - name: broker-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: token-broker
+                  expirationSeconds: 600
+                  path: token
+        - name: agent-secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: run-reporter-secrets
+      container:
+        image: aisdlctb1fcr.azurecr.io/workflows/run-reporter:<commit>   # stamped at render
+        command: [node, /opt/flok/run-reporter.ts]
+        env:
+          - name: GH_TOKEN_BROKER_URL
+            value: http://github-broker.github-broker.svc.cluster.local/v1/github-token
+          - name: TLDR_MODEL
+            value: anthropic/claude-haiku-5.5
+          - name: TLDR_REGION
+            value: eu
+          - name: WORKFLOW_STATUS
+            value: "{{inputs.parameters.status}}"
+          - name: WORKFLOW_DURATION
+            value: "{{inputs.parameters.duration}}"
+          - name: WORKFLOW_FAILURES
+            value: "{{inputs.parameters.failures}}"
+          - name: PR_URL
+            value: "{{inputs.parameters.pr-url}}"
+        volumeMounts:
+          - name: platform-services-token
+            mountPath: /var/run/secrets/platform-services
+            readOnly: true
+          - name: broker-token
+            mountPath: /var/run/secrets/broker
+            readOnly: true
+          - name: agent-secrets
+            mountPath: /mnt/agent-secrets
+            readOnly: true
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: RuntimeDefault

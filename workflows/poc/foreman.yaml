@@ -1,7 +1,9 @@
+# Frozen copy for poc (2026-12-30): ConfigMap-mounted scripts on the pinned Node image.
+# The shared foreman in steps/foreman/ runs its own image; this one doesn't change.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
-  name: foreman
+  name: foreman-poc
   namespace: agents
 spec:
   entrypoint: foreman
@@ -26,7 +28,7 @@ spec:
       - name: coder_fix_model
         value: openai/gpt-5.2-codex
   templates:
-    # Reuse via templateRef: {name: foreman, template: foreman}.
+    # Reuse via templateRef: {name: foreman-poc, template: foreman}.
     - name: foreman
       serviceAccountName: foreman
       automountServiceAccountToken: false
@@ -79,7 +81,7 @@ spec:
       volumes:
         - name: foreman-scripts
           configMap:
-            name: foreman-scripts
+            name: foreman-scripts-poc
         - name: platform-services-token
           projected:
             sources:

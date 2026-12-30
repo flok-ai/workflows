@@ -1,8 +1,9 @@
+# Frozen copy for poc (2026-12-30): ConfigMap-mounted scripts on the pinned Node image.
 # Argo onExit hook; trusted step like foreman, reports the run outcome and pull request context
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
-  name: run-reporter
+  name: run-reporter-poc
   namespace: agents
 spec:
   templates:
@@ -40,7 +41,7 @@ spec:
       volumes:
         - name: run-reporter-scripts
           configMap:
-            name: run-reporter-scripts
+            name: run-reporter-scripts-poc
         - name: platform-services-token
           projected:
             sources:
