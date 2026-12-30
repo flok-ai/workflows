@@ -15,7 +15,6 @@ Wiring, values and naming rules: [AGENTS.md](AGENTS.md).
 ```mermaid
 agentflow TB
   foreman["<strong>foreman</strong><br>registers the run"]@{ shape: task }
-  tldr["Issue and PR TL;DR<br>Claude Haiku"]@{ shape: tool }
   flow agents["Agent steps"]
     planner["<strong>planner</strong>"]@{ shape: task }
     coder["<strong>coder</strong>"]@{ shape: task }
@@ -25,12 +24,10 @@ agentflow TB
     planner --> coder --> reviewer --> verdict
     verdict -- changes_requested --> fix
   end
-  reporter["<strong>run-reporter</strong> (onExit)"]@{ shape: action }
+  reporter["<strong>run-reporter</strong> (onExit)"]@{ shape: task }
   foreman --> planner
   verdict -- approve --> reporter
   fix --> reporter
-  foreman -.- tldr
-  reporter -.- tldr
 ```
 
 - The TL;DRs aren't a step of their own. Foreman and run-reporter each ask Claude Haiku for a two-sentence summary, through the AI gateway.
