@@ -13,22 +13,6 @@ Wiring, values and naming rules: [AGENTS.md](AGENTS.md).
 ## factory-v1
 
 ```mermaid
-flowchart TD
-  foreman["<strong>foreman</strong><br>registers the run<br>TL;DR of the issue"]
-  planner["<strong>planner</strong><br>reads the repository<br>writes and uploads the plan"]
-  coder["<strong>coder</strong><br>implements the plan<br>pushes a branch, opens the PR"]
-  reviewer["<strong>reviewer</strong><br>reviews the PR against the plan<br>posts the review"]
-  fix["<strong>coder-fix</strong><br>pushes one round of fixes"]
-  reporter["<strong>run-reporter</strong> (onExit)<br>reports the outcome<br>TL;DR of the PR"]
-  foreman --> planner --> coder --> reviewer
-  reviewer -->|changes_requested| fix
-  reviewer -->|approve| reporter
-  fix --> reporter
-```
-
-The same workflow in Mermaid's [agentflow](https://mermaid.js.org/syntax/agentflow.html) syntax (trial):
-
-```mermaid
 agentflow TB
   foreman["<strong>foreman</strong><br>registers the run"]@{ shape: task }
   tldr["Issue and PR TL;DR<br>Claude Haiku"]@{ shape: tool }
@@ -37,7 +21,7 @@ agentflow TB
     coder["<strong>coder</strong><br>implements the plan, opens the PR"]@{ shape: task }
     reviewer["<strong>reviewer</strong><br>reviews the PR against the plan"]@{ shape: task }
     verdict["Verdict?"]@{ shape: decision }
-    fix["<strong>coder-fix</strong><br>pushes one round of fixes"]@{ shape: task }
+    fix["<strong>coder-fix</strong>"]@{ shape: task }
     planner --> coder --> reviewer --> verdict
     verdict -- changes_requested --> fix
   end
