@@ -1,5 +1,5 @@
 #!/bin/sh
-# SKETCH. <step>-entrypoint: the same file in every agent step image, installed under the
+# <step>-entrypoint: the same file in every agent step image, installed under the
 # step's name (planner-entrypoint, reviewer-entrypoint, …). It runs the step's phases,
 # one file each in /opt/flok/scripts. A step ships only the phases it needs.
 #

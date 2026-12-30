@@ -1,4 +1,4 @@
-# SKETCH. Interface of the planner step.
+# Interface of the planner step.
 step: planner
 
 inputs:

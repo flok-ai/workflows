@@ -1,4 +1,4 @@
-# SKETCH: not wired up. Builds one image per step, for linux/amd64.
+# Builds one image per step, for linux/amd64.
 #   docker buildx bake reviewer --load      one step, tag "local"
 #   docker buildx bake --load               every step in the default group
 

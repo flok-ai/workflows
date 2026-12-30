@@ -1,5 +1,5 @@
 # check=skip=InvalidDefaultArgInFrom
-# SKETCH. Only the coder-fix's files: no other step's recipe or scripts.
+# Only the coder-fix's files: no other step's recipe or scripts.
 # No default on purpose: docker-bake.hcl sets AGENT_BASE_IMAGE, the only place it is defined.
 ARG AGENT_BASE_IMAGE
 FROM ${AGENT_BASE_IMAGE}

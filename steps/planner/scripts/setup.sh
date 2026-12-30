@@ -1,5 +1,5 @@
 #!/bin/sh
-# SKETCH. Planner setup: runs in an init container (planner-entrypoint init),
+# Planner setup: runs in an init container (planner-entrypoint init),
 # so the agent gets a read-only checkout. Was inline shell in workflow.yaml.
 # On failure, writes the reason to /workspace/.setup-reason for run to print.
 fail() {

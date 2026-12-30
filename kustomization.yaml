@@ -5,7 +5,7 @@ resources:
   # Shared steps, called from workflows with templateRef.
   - steps/foreman.yaml
   - steps/run-reporter.yaml
-  # SKETCH: agent steps as WorkflowTemplates, each running its own step image.
+  # Agent steps as WorkflowTemplates, each running its own step image.
   - steps/planner/workflow-template.yaml
   - steps/coder/workflow-template.yaml
   - steps/reviewer/workflow-template.yaml

@@ -81,5 +81,5 @@
         name: factory-v1
       fieldPaths:
         - spec.arguments.parameters.[name=coder_fix_max_turns].value
-# SKETCH: no image rules. Step images are set in steps/<step>/workflow-template.yaml
+# No image rules. Step images are set in steps/<step>/workflow-template.yaml
 # and get their tag (the commit) at render time, like workflows-version.

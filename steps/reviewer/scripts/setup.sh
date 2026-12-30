@@ -1,5 +1,5 @@
 #!/bin/sh
-# SKETCH. Reviewer setup: writes the contract's inputs into /workspace.
+# Reviewer setup: writes the contract's inputs into /workspace.
 # Was fetch_review_inputs in scripts/reviewer.sh, unchanged.
 base=http://platform-services.platform.svc.cluster.local
 token=$(cat /var/run/secrets/platform-services/token) || exit 1

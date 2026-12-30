@@ -1,4 +1,4 @@
-# SKETCH. Interface of the coder step.
+# Interface of the coder step.
 step: coder
 
 # The coder fetches its plan, clones and pushes inside its recipe today, so it has no

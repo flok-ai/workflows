@@ -1,3 +1,3 @@
 #!/bin/sh
-# SKETCH. Always runs.
+# Always runs.
 node /opt/flok/report-step.ts "$(cat /workspace/.step-started-at)" "$1"
