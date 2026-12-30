@@ -81,36 +81,5 @@
         name: factory-v1
       fieldPaths:
         - spec.arguments.parameters.[name=coder_fix_max_turns].value
-# Every agent container runs AGENT_BASE_IMAGE.
-- source:
-    kind: ConfigMap
-    name: values-factory-v1
-    fieldPath: data.AGENT_BASE_IMAGE
-  targets:
-    - select:
-        kind: WorkflowTemplate
-        name: factory-v1
-      fieldPaths:
-        - spec.templates.[name=planner].container.image
-        - spec.templates.[name=coder].container.image
-        - spec.templates.[name=reviewer].container.image
-        - spec.templates.[name=coder-fix].container.image
-        - spec.templates.[name=planner].initContainers.[name=clone-repository].image
-# Platform-services reads the image from this annotation until flok-ai/platform-services#129.
-# The part after the registry host: agent-base:<tag>.
-- source:
-    kind: ConfigMap
-    name: values-factory-v1
-    fieldPath: data.AGENT_BASE_IMAGE
-    options:
-      delimiter: /
-      index: 1
-  targets:
-    - select:
-        kind: WorkflowTemplate
-        name: factory-v1
-      fieldPaths:
-        - spec.templates.[name=planner].metadata.annotations.flok-ai\.com/agent-image
-        - spec.templates.[name=coder].metadata.annotations.flok-ai\.com/agent-image
-        - spec.templates.[name=reviewer].metadata.annotations.flok-ai\.com/agent-image
-        - spec.templates.[name=coder-fix].metadata.annotations.flok-ai\.com/agent-image
+# No image rules. Step images are set in steps/<step>/workflow-template.yaml
+# and get their tag (the commit) at render time, like workflows-version.

@@ -1,5 +1,5 @@
 # Agent images (image: "") and flok-ai.com/agent-image annotations are filled from
-# AGENT_BASE_IMAGE in ../../defaults.env at render time; see replacements.yaml.
+# AGENT_BASE_IMAGE in values.env at render time; see replacements.yaml.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
@@ -138,10 +138,10 @@ spec:
       volumes:
         - name: agent-scripts
           configMap:
-            name: agent-scripts
+            name: agent-scripts-poc
         - name: recipes
           configMap:
-            name: recipes
+            name: recipes-poc
         - name: workspace
           emptyDir: {}
         - name: repository
@@ -316,10 +316,10 @@ spec:
       volumes:
         - name: agent-scripts
           configMap:
-            name: agent-scripts
+            name: agent-scripts-poc
         - name: recipes
           configMap:
-            name: recipes
+            name: recipes-poc
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -437,10 +437,10 @@ spec:
       volumes:
         - name: agent-scripts
           configMap:
-            name: agent-scripts
+            name: agent-scripts-poc
         - name: recipes
           configMap:
-            name: recipes
+            name: recipes-poc
         - name: workspace
           emptyDir: {}
         - name: agent-secrets
@@ -543,10 +543,10 @@ spec:
       volumes:
         - name: agent-scripts
           configMap:
-            name: agent-scripts
+            name: agent-scripts-poc
         - name: recipes
           configMap:
-            name: recipes
+            name: recipes-poc
         - name: workspace
           emptyDir: {}
         - name: agent-secrets

@@ -1,0 +1,28 @@
+# Interface of the reviewer step. Evals and CI read it at the same commit as the image.
+step: reviewer
+
+inputs:
+  - path: /workspace/plan.md
+    format: Markdown plan
+  - path: /workspace/issue.json
+    format: JSON from `gh issue view --json number,title,body,comments,url`
+  - path: /workspace/pr.diff
+    format: Unified diff from `gh pr diff`. Can be empty.
+
+outputs:
+  - path: /workspace/review.md
+    format: >-
+      Non-empty Markdown ending with `Verdict: approve` or
+      `Verdict: changes_requested` on its own line
+  - path: /workspace/.review-verdict
+    values: [approve, changes_requested]
+  - path: /workspace/summary.md
+    required: false
+    format: Four-part step summary, at most 1,500 characters
+
+outcome:
+  success: >-
+    Exit code 0, `.review-verdict` holds one of its values,
+    and `review.md` is not empty
+  exit-codes:
+    143: ended by SIGTERM

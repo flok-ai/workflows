@@ -1,22 +1,68 @@
 # factory-v1
 
-[`workflow.yaml`](workflow.yaml) is the actively developed issue-to-PR workflow. It runs the same steps as [`poc`](../poc/workflow.yaml) with the same recipes, scripts, models and image, so the two can be compared in evals before factory-v1 diverges.
+[`workflow.yaml`](workflow.yaml) is the actively developed issue-to-PR workflow. It is plumbing only: each agent step runs its step image through `templateRef` to [`steps/<step>/workflow-template.yaml`](../../steps/README.md).
+
+## Files
+
+```
+factory-v1/
+├── kustomization.yaml     # adds workflow.yaml to the root bundle
+├── values.env             # keys that differ from ../../defaults.env (none yet)
+├── replacements.yaml      # copies each value into a parameter of workflow.yaml
+└── workflow.yaml          # the plumbing: steps, order, parameters
+```
+
+How a value gets into the template:
+
+1. The root `kustomization.yaml` merges `defaults.env` and `values.env` into `values-factory-v1`, a `ConfigMap` that exists only during rendering.
+2. `replacements.yaml` copies each key into the matching `value: ""` in `workflow.yaml`.
+3. `make submit-workflow` can still override any parameter for one run.
+
+## Flow Diagram
+
+The factory-v1 (and frozen poc) workflow:
+
+```mermaid
+agentflow TB
+  flow foreman["<strong>foreman</strong>"]
+    summarize_issue["Summarize the issue"]@{ shape: tool }
+    register["Register the run"]@{ shape: task }
+    summarize_issue --> register
+  end
+  flow agents["Agent steps"]
+    planner["<strong>planner</strong>"]@{ shape: task }
+    coder["<strong>coder</strong>"]@{ shape: task }
+    reviewer["<strong>reviewer</strong>"]@{ shape: task }
+    verdict["Verdict?"]@{ shape: decision }
+    fix["<strong>coder-fix</strong>"]@{ shape: task }
+    planner --> coder --> reviewer --> verdict
+    verdict -- changes_requested --> fix
+  end
+  flow reporter["<strong>run-reporter</strong> (onExit)"]
+    summarize_pr["Summarize the PR"]@{ shape: tool }
+    report["Report the run"]@{ shape: task }
+    summarize_pr --> report
+  end
+  register --> planner
+  verdict -- approve --> summarize_pr
+  fix --> summarize_pr
+```
+
+- The TL;DRs aren't a step of their own. Foreman and run-reporter each ask Claude Haiku for a two-sentence summary through the AI gateway, with [tldr.ts](../../scripts/tldr.ts).
+- [run-reporter](../../scripts/run-reporter.ts) runs after every run, including failures and deadlines.
 
 ## Where settings live
 
 | Setting | Where |
 |---|---|
-| Model and turn limit per step, agent image | [`../../defaults.env`](../../defaults.env), overridden per workflow in [`values.env`](values.env). Copied into the template by [`replacements.yaml`](replacements.yaml); see [../AGENTS.md](../AGENTS.md). |
+| Model and turn limit per step | [`../../defaults.env`](../../defaults.env), overridden per workflow in [`values.env`](values.env). Copied into the template by [`replacements.yaml`](replacements.yaml); see [../AGENTS.md](../AGENTS.md). |
+| Recipes, phase scripts, contracts | Baked into each step image from `steps/<step>/` |
+| Image, ServiceAccount, secret mounts, deadline, security context | Each step's `workflow-template.yaml` |
 | `GOOSE_PROVIDER`, `GOOSE_MODE`, `GOOSE_TELEMETRY_ENABLED` | `agent-base` image defaults from 0.6.0 |
-| `GH_TOKEN_BROKER_URL` | ConfigMap `agent-env` from the root `kustomization.yaml`, loaded by every agent container |
-| `GIT_USER_NAME`, `GIT_USER_EMAIL` | ConfigMap `agent-git-identity` from the root `kustomization.yaml`, loaded by planner, coder and coder-fix. The reviewer never commits. |
-| Recipes, `reviewer.sh`, `report-step.ts` | Shared ConfigMaps `recipes` and `agent-scripts`, from the root `recipes/` and `scripts/` |
-| `runAsNonRoot`, `runAsUser`, `runAsGroup`, `seccompProfile` | Pod level, `spec.securityContext`. Containers keep only `allowPrivilegeEscalation` and `capabilities`, which Kubernetes allows only per container. |
-| `executor`, `automountServiceAccountToken` | Workflow level only, also set by the controller's `workflowDefaults` |
+| `GH_TOKEN_BROKER_URL` | `ConfigMap` `agent-env` from the root `kustomization.yaml`, loaded by every agent container |
+| `GIT_USER_NAME`, `GIT_USER_EMAIL` | `ConfigMap` `agent-git-identity`, loaded by planner, coder and coder-fix. The reviewer never commits. |
 
-Each step still sets its own service account, deadline, secret provider class, `wait` mount patch, outputs, recipe mount and main command, because these differ by role.
-
-Repeated volumes, mounts and environment variables use YAML anchors. `&name` marks a block where it first appears, in the planner or coder template. `*name` later inserts a copy of that block. Anchors resolve when the file is parsed, so the rendered template contains every block in full.
+`executor` and `automountServiceAccountToken` are set at workflow level and again in every step template, because workflow-level settings don't travel with `templateRef`.
 
 ## Override for a single run
 
