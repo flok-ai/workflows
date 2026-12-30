@@ -56,25 +56,6 @@ agentflow TB
 
 What each step calls while it runs:
 
-```mermaid
-flowchart LR
-  subgraph steps ["Steps"]
-    foreman
-    agents["planner, coder,<br>reviewer, coder-fix"]
-    reporter["run-reporter"]
-  end
-  ps["platform-services"]
-  db[("database")]
-  blob["Azure Blob Storage"]
-  gh["GitHub"]
-  gw["Vercel AI Gateway"]
-  foreman & agents & reporter --> ps
-  foreman & agents & reporter --> gh
-  foreman & agents & reporter --> gw
-  agents -->|SAS URL from platform-services| blob
-  ps --> db
-```
-
 | Step | platform-services | Azure Blob Storage | GitHub | AI gateway |
 |---|---|---|---|---|
 | foreman | registers the run | | reads the issue | issue TL;DR |
