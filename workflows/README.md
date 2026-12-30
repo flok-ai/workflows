@@ -26,6 +26,29 @@ flowchart TD
   fix --> reporter
 ```
 
+The same workflow in Mermaid's [agentflow](https://mermaid.js.org/syntax/agentflow.html) syntax (trial):
+
+```mermaid
+agentflow TB
+  foreman["<strong>foreman</strong><br>registers the run"]@{ shape: task }
+  tldr["Issue and PR TL;DR<br>Claude Haiku"]@{ shape: tool }
+  flow agents["Agent steps"]
+    planner["<strong>planner</strong><br>writes and uploads the plan"]@{ shape: task }
+    coder["<strong>coder</strong><br>implements the plan, opens the PR"]@{ shape: task }
+    reviewer["<strong>reviewer</strong><br>reviews the PR against the plan"]@{ shape: task }
+    verdict["Verdict?"]@{ shape: decision }
+    fix["<strong>coder-fix</strong><br>pushes one round of fixes"]@{ shape: task }
+    planner --> coder --> reviewer --> verdict
+    verdict -- changes_requested --> fix
+  end
+  reporter["<strong>run-reporter</strong> (onExit)<br>reports the outcome"]@{ shape: action }
+  foreman --> planner
+  verdict -- approve --> reporter
+  fix --> reporter
+  foreman -.- tldr
+  reporter -.- tldr
+```
+
 - The TL;DRs aren't a step of their own. Foreman and run-reporter each ask Claude Haiku for a two-sentence summary, through the AI gateway.
 - run-reporter runs after every run, including failures and deadlines.
 
