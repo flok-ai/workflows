@@ -25,7 +25,7 @@ agentflow TB
     planner --> coder --> reviewer --> verdict
     verdict -- changes_requested --> fix
   end
-  reporter["<strong>run-reporter</strong> (onExit)<br>reports the outcome"]@{ shape: action }
+  reporter["<strong>run-reporter</strong> (onExit)"]@{ shape: action }
   foreman --> planner
   verdict -- approve --> reporter
   fix --> reporter
