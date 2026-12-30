@@ -7,9 +7,10 @@ fail() {
   exit "$1"
 }
 
-refs=$(gh api "repos/$TASK_REPOSITORY/git/matching-refs/heads/agent/$TASK_ISSUE-" 2>/dev/null) &&
-  branches=$(printf '%s' "$refs" | jq -er 'if type == "array" then map(.ref | sub("^refs/heads/"; "")) | join(", ") else error("Expected refs") end' 2>/dev/null) ||
+if ! refs=$(gh api "repos/$TASK_REPOSITORY/git/matching-refs/heads/agent/$TASK_ISSUE-" 2>/dev/null) ||
+   ! branches=$(printf '%s' "$refs" | jq -er 'if type == "array" then map(.ref | sub("^refs/heads/"; "")) | join(", ") else error("Expected refs") end' 2>/dev/null); then
   fail 1 'Failed to check for existing task branches'
+fi
 
 if [ -n "$branches" ]; then
   fail 78 "Precondition failed: task branch already exists: $branches"
