@@ -1,10 +1,35 @@
 # [flok](https://github.com/flok-ai) workflows
 
-Argo `WorkflowTemplates` that take a GitHub issue to a pull request with AI agents.
+Argo `WorkflowTemplates` that take a GitHub issue to a pull request with AI agents. Each agent step runs its own container image, with its Goose recipe and the scripts it needs baked in.
+
+## Repository
+
+This project is organized as follows:
+
+```
+.
+├── defaults.env         # model and turn limit per agent step, for every workflow
+├── docker-bake.hcl      # step image builds and the agent-base tag
+├── docs/                # decision log, models and prompt caching
+├── scripts/             # TypeScript for foreman and run-reporter, render helpers
+├── steps/               # one folder per agent step, plus foreman and run-reporter
+│   ├── planner/
+│   ├── coder/
+│   ├── reviewer/
+│   └── coder-fix/
+└── workflows/           # one folder per workflow
+    ├── factory-v1/
+    ├── poc/
+    └── agent-smoke-test/
+```
+
+`scripts/`, `steps/` and every step and workflow folder have their own README.
 
 ## Mental model
 
 ### Workflow
+
+_(snapshot of 30 December 2026)_
 
 ```mermaid
 flowchart LR
@@ -22,27 +47,28 @@ flowchart LR
 
 ### Phases
 
-Every agent step runs up to four phases, in one container:
+Every agent step runs up to four phases, in one single container:
 
 ```mermaid
 flowchart LR
-  setup["setup<br>code"]
-  subgraph eval ["isolated eval"]
-    work["work<br>agent"]
+  setup["<strong>Setup Phase</strong><br>(deterministic)"]
+  subgraph eval ["Isolated evals"]
+    work["<strong>Work Phase</strong><br>(agentic)"]
   end
-  handoff["handoff<br>code"]
-  post["post<br>code"]
+  handoff["<strong>Handoff Phase</strong><br>(deterministic)"]
+  post["<strong>Post Phase</strong><br>(deterministic)"]
   setup -->|ok| work -->|ok| handoff --> post
   setup -. failed .-> post
   work -. failed .-> post
+  style eval stroke-dasharray: 5 5
 ```
 
 | Phase | Runs | Does |
 |---|---|---|
-| setup | code | Fetches the step's inputs into `/workspace` (GitHub, platform-services) |
-| work | agent | Goose and the model turn the inputs into outputs. No other network calls. |
-| handoff | code | Delivers the outputs, e.g. posts the review to GitHub. Only after work succeeds. |
-| post | code | Reports the step to platform-services. Always runs. |
+| **Setup** | code | Fetches the step's inputs into `/workspace` (GitHub, platform-services) |
+| **Work** | agent | Goose and the model turn the inputs into outputs. No other network calls. |
+| **Handoff** | code | Delivers the outputs, e.g. posts the review to GitHub. Only after work succeeds. |
+| **Post** | code | Reports the step to platform-services. Always runs. |
 
 - Only `work` is non-deterministic.
 - An isolated eval runs only `work`, on frozen input files, and grades its output files. Setup, handoff and post would call GitHub and platform-services.
@@ -56,38 +82,41 @@ flowchart LR
 - `workflows/<name>/workflow.yaml` is plumbing: which steps run, in what order, with which parameters.
 - `steps/<step>/workflow-template.yaml` is how a step's pod runs: image, ServiceAccount, secret mounts, deadline. Workflows call it through `templateRef`.
 - Consequence: `make update-workflow` applies only the plumbing. A change to a step template needs `make update-all-workflows`.
-- [`poc`](workflows/poc/README.md) works differently: its steps are inline, and it mounts recipes and scripts from `ConfigMaps`.
 
-### Versions
+> [!IMPORTANT]
+> Legacy [`poc` workflow](workflows/poc/README.md) works differently: its steps are inline, and it mounts recipes and scripts from `ConfigMaps`.
 
-Three version numbers, all different:
+### Versioning
 
-- **agent-base tag:** the toolchain (Goose, `gh`, Git, Node, the model provider), released from [agent-images](https://github.com/flok-ai/agent-images). Pinned in [docker-bake.hcl](docker-bake.hcl). Git release `v0.6.0` is image tag `agent-base:0.6.0`, without the `v`.
-- **Workflows version:** `git describe --tags --always --dirty` of this repository. Stamped on foreman at render time and stored with every run. Print it with `make workflows-version`.
-- **Step image tag:** one image per agent step, tagged with this repository's commit. Local builds are tagged `local`.
+There are three version numbers, all different.
 
-### Local and published images
+#### Container Images
 
-- **Local:** built with Docker Bake on a laptop or in the dev container, tagged `local`. For evals and debugging. Never pushed.
-- **Published:** built by GitHub CI or by hand, tagged with the commit, pushed to ACR. The cluster pulls these.
+1. **[agent-base](https://github.com/flok-ai/agent-images) tag:** the toolchain (Goose, `gh`, Git, Node, the model provider).
+   - Pinned in [docker-bake.hcl](docker-bake.hcl).
+   - Git release `v0.6.0` – prefixed with a `v`
+   - Image tag `agent-base:0.6.0` – _without_ the `v` prefix
+2. **[Step image](./steps/) tag:** one image per agent step
+   - Tagged with this repository's commit
+   - Local builds (used for evals) are tagged `local`
 
 > [!NOTE]
-> Not wired up yet: nothing publishes step images, and the render doesn't stamp their tag.
+> Builds and publishes not wired up yet. Renders do not yet stamp their tags.
+
+#### Workflows
+
+3. **Workflows version:** `git describe --tags --always --dirty` of this repository. Stamped on foreman at render time and stored with every run.
+
+Print it with `make workflows-version`, e.g.
+
+```bash
+$ make workflows-version
+v0.3.0-38-gc7e0166-dirty
+```
 
 ### Divergence
 
 Workflows share every step by default. When one diverges, only that step is copied into `workflows/<name>/<step>/`, with its own image. It hasn't happened yet.
-
-## Repository
-
-| Path | Holds |
-|---|---|
-| [defaults.env](defaults.env) | Model and turn limit per agent step, for every workflow |
-| [docker-bake.hcl](docker-bake.hcl) | Step image builds and the agent-base tag |
-| [steps/](steps/README.md) | One folder per agent step, plus the foreman and run-reporter templates |
-| [scripts/](scripts/README.md) | TypeScript for foreman and run-reporter, render helpers |
-| `workflows/<name>/` | One folder per workflow: [factory-v1](workflows/factory-v1/README.md), [poc](workflows/poc/README.md), [agent-smoke-test](workflows/agent-smoke-test/README.md) |
-| [docs/](docs/) | [Decision log](docs/decision-log.md), [models and prompt caching](docs/models-and-prompt-caching.md) |
 
 ## Deploy
 
@@ -111,14 +140,19 @@ make update-all-workflows           # every workflow, shared step and ConfigMap
 ## Submit a run
 
 ```sh
-make submit-workflow REPOSITORY=julie-ng/aks-architect-ai ISSUE='<real-issue-number>'
+make submit-workflow \
+  REPOSITORY=julie-ng/aks-architect-ai \
+  ISSUE='<real-issue-number>'
 ```
 
 - `TEMPLATE` defaults to `factory-v1`. Set `TEMPLATE=poc` for the other workflow.
 - The target repository needs `main` and the flok GitHub App installed.
   - The App pushes task branches and opens pull requests.
   - `julieio-goose` authors and signs commits, so its public signing key must be registered. It needs no push access.
-- Make passes only the overrides you set:
+
+### Defaults
+
+`make` passes only the overrides you set.
 
 | Parameter | Default | Make variable |
 |---|---|---|
@@ -132,6 +166,15 @@ make submit-workflow REPOSITORY=julie-ng/aks-architect-ai ISSUE='<real-issue-num
 | `coder_max_turns` | `150` | `CODER_MAX_TURNS` |
 | `reviewer_max_turns` | `50` | `REVIEWER_MAX_TURNS` |
 | `coder_fix_max_turns` | `100` | `CODER_FIX_MAX_TURNS` |
+
+Override example:
+
+```sh
+make submit-workflow \
+  REPOSITORY=julie-ng/aks-architect-ai \
+  ISSUE='<real-issue-number>' \
+  PLANNER_MODEL=anthropic/claude-opus-5.5
+```
 
 ## License
 
