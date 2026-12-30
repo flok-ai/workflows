@@ -14,13 +14,13 @@ override_params = \
 # PLANNER_MAX_TURNS=80 becomes -p planner_max_turns='80'.
 override_args = $(strip $(foreach v,$(override_params),$(if $(strip $($(v))),-p $(shell echo $(v) | tr A-Z a-z)='$($(v))')))
 
-# Stamped on every run's foreman call. Print it with: make workflows-version
+# Stamped on every run's foreman call and step image. Print it with: make workflows-version
 export WORKFLOWS_VERSION := $(shell git describe --tags --always --dirty)
 
 # Tag for step images built here. Defaults to the workflows version; IMAGE_TAG=local for a scratch build.
 IMAGE_TAG ?= $(WORKFLOWS_VERSION)
 
-.PHONY: help build-factory-images push-factory-images workflows-version render-workflows update-workflow update-all-workflows submit-workflow
+.PHONY: help build-factory-images push-factory-images require-clean-checkout workflows-version render-workflows update-workflow update-all-workflows submit-workflow
 
 help:
 	@printf '%s\n' \
@@ -44,11 +44,17 @@ build-factory-images:
 # Builds and pushes the same images to ACR, tagged with the workflows version.
 # ACR tags are immutable, so a dirty checkout is refused. Run az acr login first:
 # without it the push fails.
-push-factory-images:
+push-factory-images: require-clean-checkout
 	@echo 'Building and pushing all factory-v1 step images, tagged $(WORKFLOWS_VERSION)'
-	$(if $(findstring -dirty,$(WORKFLOWS_VERSION)),$(error Uncommitted changes: commit or stash them, so the pushed tag $(WORKFLOWS_VERSION) matches its code))
 	TAG=$(WORKFLOWS_VERSION) REVISION=$(WORKFLOWS_VERSION) \
 	  docker buildx bake --push
+
+require-clean-checkout:
+	@changes=$$(git status --porcelain --untracked-files=all) || exit $$?; \
+	  if [ -n "$$changes" ]; then \
+	    echo 'Uncommitted changes: commit or stash them (including untracked files) before pushing images or applying workflows.' >&2; \
+	    exit 1; \
+	  fi
 
 workflows-version:
 	@echo $(WORKFLOWS_VERSION)
@@ -75,7 +81,7 @@ render-workflows:
 
 # Applies only the $(TEMPLATE) WorkflowTemplate. Shared steps and ConfigMaps
 # are left as they are; use update-all-workflows to change those.
-update-workflow: render-workflows
+update-workflow: require-clean-checkout render-workflows
 	$(if $(wildcard workflows/$(TEMPLATE)/workflow.yaml),,$(error No workflow named '$(TEMPLATE)' in workflows/))
 
 	yq -e \
@@ -86,7 +92,7 @@ update-workflow: render-workflows
 	  -f tmp-manifests/$(TEMPLATE).yaml
 
 # Applies every workflow, the shared steps and the shared ConfigMaps.
-update-all-workflows: render-workflows
+update-all-workflows: require-clean-checkout render-workflows
 	kubectl apply \
 	  -f tmp-manifests/manifests.yaml
 

@@ -70,11 +70,11 @@ There are three version numbers, all different.
    - Image tag `agent-base:0.6.0` – _without_ the `v` prefix
 2. **[Step image](./steps/) tag:** one image per step
    - Agent steps build `FROM` agent-base. Foreman and run-reporter build `FROM` the Node image pinned by digest in [docker-bake.hcl](docker-bake.hcl).
-   - Tagged with this repository's commit
+   - Tagged with the workflows version
    - Local builds (used for evals) are tagged `local`
 
 > [!NOTE]
-> `make build-factory-images` and `make push-factory-images` build and publish the step images. Renders do not yet stamp their tags.
+> `make build-factory-images` builds the step images locally. `make push-factory-images` publishes them with the same tag that `make render-workflows` stamps into the templates.
 
 #### Workflows
 
@@ -100,7 +100,8 @@ make update-workflow TEMPLATE=poc   # one workflow; TEMPLATE defaults to factory
 make update-all-workflows           # every workflow, shared step and ConfigMap
 ```
 
-- Both render the whole bundle, stamp the workflows version and lint before applying.
+- Both require a clean checkout. They render the whole bundle, stamp the workflows version on foreman and the step images, and lint before applying. Use `make render-workflows` for local checks with uncommitted changes.
+- Before deploying factory-v1 for a new version, publish its step images from the same commit with `make push-factory-images` and apply the shared step templates with `make update-all-workflows`.
 - `make update-workflow` applies only that workflow's `WorkflowTemplate`.
 - `make update-all-workflows` applies everything. Use it on a new cluster, and when a shared part changed: a step, a script or `defaults.env`.
 
