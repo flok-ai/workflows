@@ -6,12 +6,11 @@ FROM ${AGENT_BASE_IMAGE}
 
 # shared is a Bake named context (docker-bake.hcl), not a FROM stage, which hadolint can't see.
 # hadolint ignore=DL3022
-COPY --from=shared report-step.ts /opt/flok/report-step.ts
+COPY --from=shared *.ts /opt/flok/shared/
 # hadolint ignore=DL3022
 COPY --from=shared --chmod=0555 entrypoint.sh /usr/local/bin/coder-entrypoint
 # hadolint ignore=DL3022
-COPY --from=shared download-plan.sh /opt/flok/download-plan.sh
-# hadolint ignore=DL3022
 COPY --from=shared github-retry.sh /opt/flok/github-retry.sh
 COPY recipe.yaml contract.yaml /opt/flok/
-COPY scripts/ /opt/flok/scripts/
+# Same layout as the repository, so a script's relative imports work in both.
+COPY scripts/ /opt/flok/step/scripts/

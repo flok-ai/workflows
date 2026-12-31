@@ -1,55 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { platformRequest, uploadArtifact } from './artifacts.ts';
 
 const transcriptPath = '/workspace/transcript.json';
-const contentType = 'application/json';
-
-async function platformRequest(path: string, method: string, body: object, timeout: number) {
-  const token = (await readFile('/var/run/secrets/platform-services/token', 'utf8')).trim();
-  return fetch('http://platform-services.platform.svc.cluster.local/api' + path, {
-    method,
-    headers: {
-      Authorization: 'Bearer ' + token,
-      'Content-Type': contentType,
-    },
-    body: JSON.stringify(body),
-    redirect: 'error',
-    signal: AbortSignal.timeout(timeout),
-  });
-}
-
-async function uploadTranscript(transcript: Buffer, timeout: number) {
-  const registered = await platformRequest('/artifacts', 'POST', {
-    name: 'transcript',
-    contentType,
-  }, timeout);
-  if (!registered.ok) {
-    throw new Error('Artifact registration failed');
-  }
-  const { id, upload } = await registered.json();
-  const uploaded = await fetch(upload.url, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': contentType,
-      'x-ms-blob-type': 'BlockBlob',
-    },
-    body: transcript,
-    redirect: 'error',
-    signal: AbortSignal.timeout(timeout),
-  });
-  if (!uploaded.ok) {
-    throw new Error('Blob upload failed');
-  }
-  const confirmed = await platformRequest('/artifacts/' + encodeURIComponent(id), 'PUT', {
-    state: 'uploaded',
-    sizeBytes: transcript.byteLength,
-    sha256: createHash('sha256').update(transcript).digest('hex'),
-  }, timeout);
-  if (!confirmed.ok) {
-    throw new Error('Artifact confirmation failed');
-  }
-}
 
 const assessmentPath = '/workspace/assessment.json';
 const assessmentKinds = [
@@ -210,7 +163,12 @@ export async function reportStep(startedAt: string, exitCode: number, role?: str
 
   if (transcript) {
     try {
-      await uploadTranscript(transcript, timeout);
+      await uploadArtifact({
+        name: 'transcript',
+        contentType: 'application/json',
+        bytes: transcript,
+        timeout,
+      });
       console.log('Transcript uploaded');
     } catch {
       console.log('Transcript upload failed');

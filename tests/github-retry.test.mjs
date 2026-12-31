@@ -23,10 +23,11 @@ function fixture(t) {
   const executable = (name, script) => write(name, '#!/bin/sh\n' + script, { mode: 0o700 });
   const calls = (name) => read(name + '.calls').trim().split('\n').filter(Boolean);
 
-  mkdirSync(join(directory, 'scripts'));
+  mkdirSync(join(directory, 'step', 'scripts'), { recursive: true });
   mkdirSync(join(directory, 'repository'));
   write('github-retry.sh', readFileSync(new URL('../steps/shared/github-retry.sh', import.meta.url)));
-  write('download-plan.sh', 'exit 0\n');
+  mkdirSync(join(directory, 'shared'));
+  write('shared/plan.ts', '');
   executable('sleep', 'printf "%s\\n" "$1" >> "$TEST_DIR/sleep.calls"\n');
   for (const name of ['git', 'gh', 'sleep']) {
     write(name + '.calls', '');
@@ -123,9 +124,9 @@ test('planner init records an exhausted GitHub failure and run reports 75 withou
   const env = fixture(t);
   env.mock('gh', `printf '%s\\n' 'error connecting to api.github.com ${privateOutput}' >&2
     exit 1`);
-  env.write('scripts/setup.sh', env.script('planner/scripts/setup.sh'));
-  env.write('scripts/work.sh', 'printf "Work ran\\n"\n');
-  env.write('scripts/post.sh', 'printf "Post received %s\\n" "$1"\n');
+  env.write('step/scripts/setup.sh', env.script('planner/scripts/setup.sh'));
+  env.write('step/scripts/work.sh', 'printf "Work ran\\n"\n');
+  env.write('step/scripts/post.sh', 'printf "Post received %s\\n" "$1"\n');
   const entrypoint = env.script('shared/entrypoint.sh');
 
   const init = env.run(entrypoint, 'init');
@@ -151,9 +152,9 @@ test('review handoff posts once and the entrypoint reports an ambiguous timeout 
   }));
   env.write('.review-verdict', 'approve\n');
   env.write('review.md', 'Verdict: approve\n');
-  env.write('scripts/work.sh', 'exit 0\n');
-  env.write('scripts/handoff.sh', env.script('reviewer/scripts/handoff.sh'));
-  env.write('scripts/post.sh', 'printf "Post received %s\\n" "$1"\n');
+  env.write('step/scripts/work.sh', 'exit 0\n');
+  env.write('step/scripts/handoff.sh', env.script('reviewer/scripts/handoff.sh'));
+  env.write('step/scripts/post.sh', 'printf "Post received %s\\n" "$1"\n');
 
   const result = env.run(env.script('shared/entrypoint.sh'), 'run');
   assert.equal(result.status, 75, result.stderr);

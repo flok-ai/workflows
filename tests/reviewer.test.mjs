@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -22,7 +22,8 @@ function mockReviewer(t) {
 
   const write = (name, contents, options) => writeFileSync(join(directory, name), contents, options);
   const read = (name) => readFileSync(join(directory, name), 'utf8');
-  write('download-plan.sh', 'exit 0\n');
+  mkdirSync(join(directory, 'shared'));
+  write('shared/plan.ts', '');
   write('github-retry.sh', readFileSync(new URL('../steps/shared/github-retry.sh', import.meta.url)));
 
   write('gh', `#!/usr/bin/env node

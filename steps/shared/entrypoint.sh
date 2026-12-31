@@ -1,7 +1,8 @@
 #!/bin/sh
 # <step>-entrypoint: the same file in every agent step image, installed under the
 # step's name (planner-entrypoint, reviewer-entrypoint, …). It runs the step's phases,
-# one file each in /opt/flok/scripts. A step ships only the phases it needs.
+# one file each in /opt/flok/step/scripts. A step ships only the phases it needs.
+# A phase is <phase>.ts, run with node, or <phase>.sh.
 #
 #   <step>-entrypoint run        production: setup, work, handoff if work succeeded, post always
 #   <step>-entrypoint init       setup in an init container: records the result for run, exits 0
@@ -10,15 +11,19 @@
 # The agent-base entrypoint wraps it: agent-entrypoint <step>-entrypoint run
 set -u
 
-phases=/opt/flok/scripts
+phases=/opt/flok/step/scripts
 result=/workspace/.setup-result   # written by init, read by run
 
 has_phase() {
-  [ -f "$phases/$1.sh" ]
+  [ -f "$phases/$1.ts" ] || [ -f "$phases/$1.sh" ]
 }
 
 run_phase() {
-  sh "$phases/$1.sh" "${2-}"
+  if [ -f "$phases/$1.ts" ]; then
+    node "$phases/$1.ts" "${2-}"
+  else
+    sh "$phases/$1.sh" "${2-}"
+  fi
 }
 
 record_start() {
