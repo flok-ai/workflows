@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 
+# shellcheck source=/dev/null
+. /opt/flok/github-retry.sh
+
 cd /workspace/repository
 branch=$(git branch --show-current)
 case "$TASK_ISSUE" in
@@ -16,21 +19,59 @@ case "$title" in
 '*) printf '%s\n' 'PR title must be one non-empty line' >&2; exit 1 ;;
 esac
 test -s /workspace/pr-body.md
-if [ "$(git rev-parse HEAD)" = "$(git rev-parse refs/heads/main)" ]; then
+task_head=$(git rev-parse HEAD)
+main_head=$(git rev-parse refs/heads/main)
+if [ "$task_head" = "$main_head" ]; then
   printf '%s\n' 'No task commits to push' >&2
   exit 1
 fi
-existing=$(git ls-remote --heads origin "refs/heads/$branch")
+
+task_ref="refs/heads/$branch"
+existing=$(github_retry git ls-remote --heads origin "$task_ref")
 if [ -n "$existing" ]; then
   printf '%s\n' 'Task branch already exists on origin' >&2
   exit 1
 fi
-# An empty lease requires the remote branch to be absent, even if it appeared
-# after the check above. It cannot replace an existing remote commit.
-git push --force-with-lease="refs/heads/$branch:" -u origin "refs/heads/$branch"
 
-gh pr create --repo "$TASK_REPOSITORY" --base main --head "$branch" \
-  --title "$title" --body-file /workspace/pr-body.md
-pr_url=$(gh pr view "$branch" --repo "$TASK_REPOSITORY" --json url -q .url)
+push_task_branch() {
+  # An empty lease prevents overwriting a branch created after the precheck.
+  if github_attempt git push --force-with-lease="$task_ref:" -u origin "$task_ref" > /dev/null; then
+    return 0
+  else
+    push_status=$?
+  fi
+
+  # A previous attempt may have landed even though its response was lost.
+  if [ "$1" -gt 1 ]; then
+    if remote=$(github_attempt git ls-remote --heads origin "$task_ref"); then
+      if [ "${remote%%[[:space:]]*}" = "$task_head" ]; then
+        return 0
+      fi
+    else
+      return "$?"
+    fi
+  fi
+  return "$push_status"
+}
+
+create_task_pr() {
+  if [ "$1" -gt 1 ]; then
+    # An empty list means no matching PR. A failed lookup must not trigger
+    # another create, since the first attempt could have reached GitHub.
+    found=$(github_attempt gh pr list --repo "$TASK_REPOSITORY" --state open \
+      --base main --head "$branch" --json url,isCrossRepository \
+      --jq 'map(select(.isCrossRepository == false)) | .[0].url // empty') || return "$?"
+    if [ -n "$found" ]; then
+      printf '%s\n' "$found"
+      return 0
+    fi
+  fi
+
+  github_attempt gh pr create --repo "$TASK_REPOSITORY" --base main --head "$branch" \
+    --title "$title" --body-file /workspace/pr-body.md
+}
+
+github_retry --function push_task_branch
+pr_url=$(github_retry --function create_task_pr)
 test -n "$pr_url"
 printf '%s\n' "$pr_url" > /workspace/.pr-url

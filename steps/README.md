@@ -37,9 +37,10 @@ Each image is built `FROM agent-base`, which provides the toolchain (Goose, `gh`
 
 #### Shared Scripts
 
-Every agent step image gets two files copied from `shared/`:
+Every agent step image gets these files copied from `shared/`:
 - `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint`
 - `report-step.ts` as `/opt/flok/report-step.ts`
+- `github-retry.sh` as `/opt/flok/github-retry.sh`
 
 Coder, reviewer and coder-fix also copy `download-plan.sh` to `/opt/flok/download-plan.sh`.
 
@@ -85,6 +86,21 @@ flowchart LR
 - Each step's `contract.yaml` names those input and output files. The eval project documents the rest.
 
 A step ships only the phases it needs. `<step>-entrypoint run` runs them in order, as production does. `<step>-entrypoint work` runs one phase alone, as evals do.
+
+### GitHub calls
+
+Setup and handoff retry safe GitHub calls up to three times, with 2 and 5 second pauses. Each attempt has a 15 second timeout, or 30 seconds for a clone, with up to 1 second to force termination. Review and comment posts get one attempt. A transient failure that the step cannot recover from exits with 75 and is reported by `post`.
+
+The configured timeouts and pauses give these upper bounds for GitHub calls, including coder's recovery lookups.
+
+| Step | GitHub calls | Pod deadline |
+| --- | --- | --- |
+| Planner | 210 s | 300 s |
+| Reviewer | 181 s | 300 s |
+| Coder | 384 s | 540 s |
+| Coder-fix | 391 s | 540 s |
+
+The pod deadline also covers model work and platform-services calls.
 
 ### Step contracts
 
