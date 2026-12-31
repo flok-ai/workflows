@@ -92,18 +92,20 @@ Setup and handoff retry safe GitHub calls after HTTP 408, HTTP 5xx, or a transpo
 
 | Call | Timeout per attempt | Maximum attempts | Environment override |
 | --- | --- | --- | --- |
-| GitHub REST and GraphQL requests | 15 s | 3 | `GITHUB_ATTEMPT_TIMEOUT` |
+| GitHub REST and GraphQL reads | 15 s | 4 for planner, 3 elsewhere | `GITHUB_ATTEMPT_TIMEOUT` |
 | Git push, remote lookup and PR checkout | 60 s | 3 | `GITHUB_GIT_TIMEOUT` |
 | Clone | 180 s | 2 | `GITHUB_CLONE_TIMEOUT` |
 
-Retries wait 2 seconds and then 5 seconds where a third attempt is allowed. Subprocess attempts allow 1 additional second to force termination. Review and comment posts get one attempt. An unrecovered transient failure exits with 75 and is reported by `post`.
+Planner and reviewer declare the request policies in their setup and handoff files. Planner reads wait 2, 5 and 10 seconds between attempts. Reviewer setup reads wait 2 and 5 seconds. Planner clone waits 2 seconds before its second attempt and clears the partial checkout. The reviewer can retry a review post once after 30 seconds if connecting to GitHub failed before sending the request. An ambiguous post failure stops the handoff so it cannot post a duplicate.
+
+Other calls that retry wait 2 seconds and then 5 seconds where a third attempt is allowed. Subprocess attempts allow 1 additional second to force termination. Comment posts get one attempt. An unrecovered transient failure exits with 75 and is reported by `post`.
 
 The default timeouts and pauses give these upper bounds for GitHub calls, including coder's recovery lookups.
 
 | Step | GitHub calls | Pod deadline |
 | --- | --- | --- |
-| Planner | 474 s | 600 s |
-| Reviewer | 181 s | 300 s |
+| Planner | 524 s | 600 s |
+| Reviewer | 226 s | 300 s |
 | Coder | 1,008 s | 1,200 s |
 | Coder-fix | 925 s | 1,080 s |
 

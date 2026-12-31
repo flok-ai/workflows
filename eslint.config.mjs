@@ -12,13 +12,18 @@ export default defineConfig([
     'tmp-manifests/',
   ]),
   {
-    files: ['scripts/**/*.ts', 'steps/**/*.ts'],
+    files: [
+      'scripts/**/*.ts',
+      'steps/**/*.ts',
+      'tests/**/*.ts',
+    ],
     languageOptions: { parser: tsParser },
   },
   {
     files: [
       'scripts/**/*.ts',
       'steps/**/*.ts',
+      'tests/**/*.ts',
       '**/*.mjs',
     ],
     plugins: { '@stylistic': stylistic },

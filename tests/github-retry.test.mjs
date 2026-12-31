@@ -232,20 +232,24 @@ for (const status of [
   });
 }
 
-test('planner setup records the transient failure reason after three attempts', async (t) => {
+test('planner setup records the transient failure reason after four attempts', async (t) => {
   const env = fixture(t);
   let calls = 0;
+  const { delays, wait } = collectDelays();
   const client = githubClient('ghs_fixture', async () => {
     calls += 1;
     throw dnsFailure();
-  });
-  const { delays, wait } = collectDelays();
-  await assert.rejects(plannerSetup(env.directory, 'example/repo', '7', client, wait), {
+  }, wait);
+  await assert.rejects(plannerSetup(env.directory, 'example/repo', '7', client), {
     exitCode: 75,
     message: 'GitHub unavailable: task branch check failed',
   });
-  assert.equal(calls, 3);
-  assert.deepEqual(delays, [2000, 5000]);
+  assert.equal(calls, 4);
+  assert.deepEqual(delays, [
+    2_000,
+    5_000,
+    10_000,
+  ]);
   assert.equal(env.read('.setup-reason'), 'GitHub unavailable: task branch check failed\n');
   assert.deepEqual(env.calls('gh'), []);
 });

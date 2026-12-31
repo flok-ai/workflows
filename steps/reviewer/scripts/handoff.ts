@@ -1,7 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { githubAttempt, githubClient, repositoryParts } from '../../shared/github.ts';
+import { GitHubConnectionError } from '../../shared/github-attempt.ts';
+import { githubClient, repositoryParts } from '../../shared/github.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
+
+const GH_REVIEW_POST_TIMEOUT_MS = 15_000;
+const GH_REVIEW_POST_RETRY_DELAYS_MS = [30_000] as const;
 
 export async function reviewerHandoff(
   workspace: string,
@@ -25,15 +29,18 @@ export async function reviewerHandoff(
   const body = '## Verdict\n\n' + labels[verdict] + ', reviewed at ' + pr.headRefOid + '\n\n' + review;
   const repo = repositoryParts(repository);
 
-  // A lost response can hide a successful review. Send this write once.
-  await githubAttempt((signal) => client.rest.pulls.createReview({
+  // Retry connection failures before GitHub could receive the review.
+  await client.createReview({
     ...repo,
     pull_number: pr.number,
     commit_id: pr.headRefOid,
     event: 'COMMENT',
     body,
-    request: { signal },
-  }));
+  }, {
+    timeoutMs: GH_REVIEW_POST_TIMEOUT_MS,
+    retryDelaysMs: GH_REVIEW_POST_RETRY_DELAYS_MS,
+    shouldRetry: (error) => error instanceof GitHubConnectionError,
+  });
 }
 
 if (import.meta.main) {

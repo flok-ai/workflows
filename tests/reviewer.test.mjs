@@ -30,7 +30,11 @@ function mockReviewer(t) {
   const planService = fixturePlanService();
   const calls = [];
   function client({
-    liveHead = reviewedCommit, diff = '', status = 200,
+    liveHead = reviewedCommit,
+    diff = '',
+    status = 200,
+    connectionError,
+    wait,
   } = {}) {
     return githubClient('ghs_fixture', async (url, init) => {
       const endpoint = new URL(url).pathname;
@@ -64,11 +68,14 @@ function mockReviewer(t) {
           head: { sha: liveHead },
         });
       }
+      if (connectionError && calls.length === 1 && endpoint.endsWith('/reviews')) {
+        throw new TypeError('fetch failed', { cause: { code: connectionError } });
+      }
       if (status !== 200 || endpoint.endsWith('/reviews')) {
         return Response.json({ message: 'private-test-response' }, { status });
       }
       return new Response(diff, { headers: { 'Content-Type': 'text/plain' } });
-    });
+    }, wait);
   }
   return {
     calls,
@@ -175,6 +182,38 @@ for (const [
     assert.equal(reviewer.calls.length, 1);
   });
 }
+
+test('reviewer handoff retries after a DNS failure with a 30-second delay', async (t) => {
+  const reviewer = mockReviewer(t);
+  const delays = [];
+  reviewer.write('.review-pr.json', JSON.stringify(pr));
+  reviewer.write('review.md', 'Verdict: approve\n');
+  reviewer.write('.review-verdict', 'approve');
+
+  await reviewer.handoff({
+    connectionError: 'EAI_AGAIN',
+    wait: async (delay) => {
+      delays.push(delay);
+    },
+  });
+
+  assert.deepEqual(delays, [30_000]);
+  assert.equal(reviewer.calls.length, 2);
+});
+
+test('reviewer handoff stops after a connection reset with uncertain delivery', async (t) => {
+  const reviewer = mockReviewer(t);
+  reviewer.write('.review-pr.json', JSON.stringify(pr));
+  reviewer.write('review.md', 'Verdict: approve\n');
+  reviewer.write('.review-verdict', 'approve');
+
+  await assert.rejects(reviewer.handoff({
+    connectionError: 'ECONNRESET',
+    wait: async () => assert.fail('Unexpected retry'),
+  }), { exitCode: 75 });
+
+  assert.equal(reviewer.calls.length, 1);
+});
 
 test('reviewer handoff rejects an unknown verdict without posting', async (t) => {
   const reviewer = mockReviewer(t);

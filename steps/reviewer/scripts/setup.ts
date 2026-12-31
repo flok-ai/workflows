@@ -1,10 +1,19 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { githubAttempt, githubClient, githubRetry, pullNumber, repositoryParts } from '../../shared/github.ts';
+import { githubClient, isTransientGitHubError, pullNumber, repositoryParts } from '../../shared/github.ts';
 import * as flok from '../../shared/index.ts';
 import { writeIssue } from '../../shared/issue.ts';
 import { platformServices } from '../../shared/platform-services.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
+
+const GH_READ_TIMEOUT_MS = 15_000;
+const GH_READ_RETRY_DELAYS_MS = [2_000, 5_000] as const;
+
+const readPolicy = {
+  timeoutMs: GH_READ_TIMEOUT_MS,
+  retryDelaysMs: GH_READ_RETRY_DELAYS_MS,
+  shouldRetry: isTransientGitHubError,
+};
 
 type Task = {
   workspace: string;
@@ -27,13 +36,12 @@ export async function reviewerSetup(
   const pull_number = pullNumber(repository, prUrl);
   await flok.downloadPlan(planService, join(workspace, 'plan.md'));
   console.log('Plan downloaded and verified');
-  await writeIssue(client, repository, issue, join(workspace, 'issue.json'));
+  await writeIssue(client, repository, issue, join(workspace, 'issue.json'), readPolicy);
 
-  const { data: pr } = await githubRetry(() => githubAttempt((signal) => client.rest.pulls.get({
+  const { data: pr } = await client.getPullRequest({
     ...repo,
     pull_number,
-    request: { signal },
-  })));
+  }, readPolicy);
   const baseRefOid = pr.base?.sha;
   const headRefOid = pr.head?.sha;
   if (pr.number !== pull_number || !baseRefOid || !headRefOid) {
@@ -46,15 +54,11 @@ export async function reviewerSetup(
   }) + '\n');
 
   // Compare the captured commits so a push during setup cannot change the diff.
-  const { data: diff } = await githubRetry(() => githubAttempt((signal) => client.request(
-    'GET /repos/{owner}/{repo}/compare/{basehead}',
-    {
-      ...repo,
-      basehead: baseRefOid + '...' + headRefOid,
-      headers: { accept: 'application/vnd.github.diff' },
-      request: { signal },
-    },
-  )));
+  const { data: diff } = await client.compareCommits({
+    ...repo,
+    base: baseRefOid,
+    head: headRefOid,
+  }, readPolicy);
   if (typeof diff !== 'string') {
     throw new PhaseError('GitHub did not return a diff');
   }

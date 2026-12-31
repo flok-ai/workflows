@@ -2,12 +2,15 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { constants } from 'node:os';
 import { join } from 'node:path';
+import type { GitHubRequestPolicy } from './github-client.ts';
 import { githubRetry } from './github.ts';
 import { PhaseError } from './run-phase.ts';
 
-export function githubCommand(command: 'git' | 'gh', args: string[], cwd?: string) {
+export function githubCommand(command: 'git' | 'gh', args: string[], cwd?: string, timeoutMs?: number) {
   const clone = command === 'gh' && args[0] === 'repo' && args[1] === 'clone';
-  const timeout = clone ? process.env.GITHUB_CLONE_TIMEOUT || '180s' : process.env.GITHUB_GIT_TIMEOUT || '60s';
+  const override = clone ? process.env.GITHUB_CLONE_TIMEOUT : process.env.GITHUB_GIT_TIMEOUT;
+  const defaultTimeoutMs = timeoutMs ?? (clone ? 180_000 : 60_000);
+  const timeout = override || String(defaultTimeoutMs / 1_000) + 's';
   const result = spawnSync('timeout', [
     '--verbose',
     '--kill-after=1s',
@@ -68,6 +71,7 @@ export async function cloneRepository(
   destination: string,
   args: string[] = [],
   wait?: Parameters<typeof githubRetry>[1],
+  policy?: GitHubRequestPolicy,
 ) {
   await mkdir(destination, { recursive: true });
   if ((await readdir(destination)).length) {
@@ -89,8 +93,8 @@ export async function cloneRepository(
       repository,
       destination,
       ...args,
-    ]);
-  }, wait, 2);
+    ], undefined, policy?.timeoutMs);
+  }, wait, policy?.retryDelaysMs ?? [2_000], policy?.shouldRetry);
 }
 
 export function localGit(cwd: string, args: string[]) {
