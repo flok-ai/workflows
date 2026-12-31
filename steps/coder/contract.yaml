@@ -23,4 +23,5 @@ outputs:
 outcome:
   success: Exit code 0 and `pr-title.txt` and `pr-body.md` are non-empty
   exit-codes:
+    75: GitHub temporarily unavailable
     143: ended by SIGTERM

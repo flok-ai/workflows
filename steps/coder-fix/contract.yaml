@@ -24,4 +24,5 @@ outputs:
 outcome:
   success: Exit code 0 and `reply.md` is non-empty
   exit-codes:
+    75: GitHub temporarily unavailable
     143: ended by SIGTERM

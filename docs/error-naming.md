@@ -99,6 +99,7 @@ Good and bad:
 
 - Reasons go to stderr as one sentence, same style as above, for example `No task commits to push` (`steps/coder/scripts/handoff.sh`).
 - Planner setup uses a `fail <code> <reason>` helper (`steps/planner/scripts/setup.sh`). It writes the reason to stderr and to `/workspace/.setup-reason`, which `steps/shared/entrypoint.sh` prints in the main container's log.
+- Factory-v1 GitHub calls log fixed retry and failure messages. They include the numeric HTTP status for permanent client errors. The helper inspects stderr privately and forwards stdout only after a successful call.
 - Exit codes: see [Exit codes](#exit-codes).
 
 ## Exit codes
@@ -115,7 +116,7 @@ A step's exit code is the only outcome Argo and the step report carry. platform-
 | `0` | | success | |
 | `1` | | general failure | any phase |
 | `64` | `EX_USAGE` | the entrypoint was called with wrong arguments | `steps/shared/entrypoint.sh` |
-| `75` | `EX_TEMPFAIL` | GitHub was temporarily unavailable; the run is invalid, not an agent failure. Planned in [#51](https://github.com/flok-ai/workflows/issues/51), not implemented yet | setup and handoff |
+| `75` | `EX_TEMPFAIL` | GitHub was temporarily unavailable. Run classification depends on [platform-services#132](https://github.com/flok-ai/platform-services/issues/132) | setup and handoff |
 | `78` | `EX_CONFIG` | precondition failed, for example a task branch already exists | `steps/planner/scripts/setup.sh` |
 | `143` | SIGTERM | the step was ended by SIGTERM, for example at a deadline | `steps/shared/entrypoint.sh` |
 
@@ -128,6 +129,5 @@ Left as they are; fix them when the code is touched anyway.
 
 - `scripts/github-context.ts` writes `<operation> (HTTP <status>) failed`, not `<operation> returned HTTP <status>`.
 - `scripts/foreman-config.ts` writes `<step> turn cap must be a positive integer`, starting lower case in a standalone message.
-- Planner setup writes `Failed to <operation>`, not `<operation> failed`.
 - The empty token message differs: `Platform-services token is empty` (`scripts/foreman.ts`), `Empty platform-services token` (`scripts/run-reporter.ts`, never logged).
 - `steps/shared/report-step.ts` logs failures with `console.log`; `scripts/` uses `console.error` or `console.warn`.

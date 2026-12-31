@@ -27,4 +27,5 @@ outcome:
     Exit code 0, `.review-verdict` holds one of its values,
     and `review.md` is not empty
   exit-codes:
+    75: GitHub temporarily unavailable
     143: ended by SIGTERM

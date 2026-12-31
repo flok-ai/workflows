@@ -26,7 +26,7 @@ spec:
         runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
-      activeDeadlineSeconds: 540
+      activeDeadlineSeconds: 1080
 
       metadata:
         labels:
