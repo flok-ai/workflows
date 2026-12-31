@@ -11,15 +11,21 @@ Terms:
 ## Typed error classes mark safe messages
 
 - Name: `<Area><What>Error extends Error`, with no body.
+- Area:
+  - In a step's own code: the step, as in `ForemanConfigError`.
+  - In a module that several steps share: what the module is about, matching its file name, as in `TldrError` (`tldr.ts`) or `GitHubLookupError` (`github-context.ts`). Don't add a `Shared` prefix: the file already says that.
+  - `<What>` can be left out when the area says enough, as in `TldrError`.
 - Throw one only with a message the code wrote itself.
 - The `catch` that logs checks `instanceof` and logs `error.message` only for these classes. Anything else gets a generic line.
 
-| Class | File | Generic line for other errors |
-| --- | --- | --- |
-| `ForemanConfigError` | `scripts/foreman-config.ts` | `Foreman failed` (`scripts/foreman.ts`) |
-| `ForemanRegistrationError` | `scripts/foreman.ts` | `Foreman failed` |
-| `GitHubLookupError` | `scripts/github-context.ts` | `GitHub issue lookup failed` (`scripts/foreman-issue-context.ts`), `GitHub pull request lookup failed` (`scripts/run-reporter.ts`) |
-| `TldrError` | `scripts/tldr.ts` | `gateway request or response failed` / `… timed out` |
+| Class | File | Used by | Logged line for other errors |
+| --- | --- | --- | --- |
+| `ForemanConfigError` | `scripts/foreman-config.ts` | foreman | `Foreman failed` (`scripts/foreman.ts`) |
+| `ForemanRegistrationError` | `scripts/foreman.ts` | foreman | `Foreman failed` |
+| `GitHubLookupError` | `scripts/github-context.ts` | foreman, run-reporter | `Issue context unavailable: GitHub issue lookup failed` (`scripts/foreman-issue-context.ts`), `Pull request context unavailable: GitHub pull request lookup failed` (`scripts/run-reporter.ts`) |
+| `TldrError` | `scripts/tldr.ts` | foreman (issue TL;DR), run-reporter (pull request TL;DR) | `Issue TL;DR unavailable: gateway request or response failed` or `… timed out`, with `Pull request` instead of `Issue` in run-reporter |
+
+`GitHubLookupError` and `TldrError` failures are warnings: the step logs them and carries on without that context.
 
 Exception: `parseAssessment` in `steps/shared/report-step.ts` throws plain `Error` with fixed text, and the caller right below it logs that message. Nothing else can throw there.
 
@@ -98,7 +104,6 @@ Good and bad:
 Left as they are; fix them when the code is touched anyway.
 
 - `scripts/github-context.ts` writes `<operation> (HTTP <status>) failed`, not `<operation> returned HTTP <status>`.
-- `scripts/tldr.ts` logs `gateway request or response failed`, worded as detail but without an operation.
 - `scripts/foreman-config.ts` writes `<step> turn cap must be a positive integer`, starting lower case in a standalone message.
 - Planner setup writes `Failed to <operation>`, not `<operation> failed`.
 - The empty token message differs: `Platform-services token is empty` (`scripts/foreman.ts`), `Empty platform-services token` (`scripts/run-reporter.ts`, never logged).
