@@ -27,22 +27,31 @@ Each image is built `FROM agent-base`, which provides the toolchain (Goose, `gh`
 ├── Dockerfile
 ├── contract.yaml            → /opt/flok/contract.yaml
 ├── recipe.yaml              → /opt/flok/recipe.yaml
-├── scripts/                 → /opt/flok/scripts/
-│   ├── setup.sh
+├── scripts/                 → /opt/flok/step/scripts/
+│   ├── setup.ts
 │   ├── work.sh
-│   ├── handoff.sh
+│   ├── handoff.ts
 │   └── post.sh
 └── workflow-template.yaml   # not in the image: workflows call it through templateRef
 ```
 
 #### Shared Scripts
 
-Every agent step image gets these files copied from `shared/`:
+Every agent step image gets these from `shared/`:
 - `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint`
-- `report-step.ts` as `/opt/flok/report-step.ts`
-- `github-retry.sh` as `/opt/flok/github-retry.sh`
+- every `.ts` file in `/opt/flok/shared/`
 
-Coder, reviewer and coder-fix also copy `download-plan.sh` to `/opt/flok/download-plan.sh`.
+| File | Does |
+| --- | --- |
+| `report-step.ts` | Reports the step (`post`) |
+| `artifacts.ts` | Calls platform-services, and uploads an artifact |
+| `plan.ts` | Downloads and verifies the run's plan |
+| `github.ts` | The GitHub API client, with retries |
+| `issue.ts` | Writes `issue.json` |
+| `git.ts` | Runs `git` and `gh` with timeouts and retries |
+| `phase.ts` | Errors, exit codes, task inputs and workspace files |
+
+The images lay out `shared/` and `step/scripts/` as the repository does, so a script imports `../../shared/…` in both. A build stage installs the runtime npm dependencies from the root lockfile into `/opt/flok/node_modules`.
 
 #### Configured in workflows
 
@@ -85,30 +94,30 @@ flowchart LR
 - An isolated eval runs only `work`, on frozen input files, and grades its output files. Setup, handoff and post would call GitHub and platform-services.
 - Each step's `contract.yaml` names those input and output files. The eval project documents the rest.
 
-A step ships only the phases it needs. `<step>-entrypoint run` runs them in order, as production does. `<step>-entrypoint work` runs one phase alone, as evals do.
+A step ships only the phases it needs, each as `<phase>.ts` (run with `node`) or `<phase>.sh`. `<step>-entrypoint run` runs them in order, as production does. `<step>-entrypoint work` runs one phase alone, as evals do.
 
 ### GitHub calls
 
-Setup and handoff retry safe GitHub calls after HTTP 408, HTTP 5xx, or a transport failure. HTTP 429 fails on the first attempt because the short backoff does not honor GitHub's rate-limit reset. Other HTTP 4xx responses also fail on the first attempt. Permanent client errors log the numeric HTTP status.
+Setup and handoff retry safe GitHub calls after HTTP 408, HTTP 5xx, a timeout or a transport failure. HTTP 429 fails on the first attempt because the short backoff does not honor GitHub's rate-limit reset. Other HTTP 4xx responses also fail on the first attempt. Permanent client errors log the numeric HTTP status.
 
-| Call | Timeout per attempt | Maximum attempts | Environment override |
-| --- | --- | --- | --- |
-| GitHub CLI API operations | 15 s | 3 | `GITHUB_ATTEMPT_TIMEOUT` |
-| Git push, remote lookup and PR checkout | 60 s | 3 | `GITHUB_GIT_TIMEOUT` |
-| Clone | 180 s | 2 | `GITHUB_CLONE_TIMEOUT` |
+| Call | Timeout per attempt | Maximum attempts |
+| --- | --- | --- |
+| GitHub API requests (each page separately) | 15 s | 3 |
+| Git push, remote lookup and PR checkout | 60 s | 3 |
+| Clone | 180 s | 2 |
 
-Retries wait 2 seconds and then 5 seconds where a third attempt is allowed. Each attempt allows 1 additional second to force termination. Review and comment posts get one attempt. An unrecovered transient failure exits with 75 and is reported by `post`.
+Retries wait 2 seconds and then 5 seconds where a third attempt is allowed. A `git` or `gh` command that ignores the timeout is killed 1 second later. Review and comment posts get one attempt. An unrecovered transient failure exits with 75 and is reported by `post`.
 
-The default timeouts and pauses give these upper bounds for GitHub calls, including coder's recovery lookups.
+These are the upper bounds for GitHub calls, including coder's recovery lookups. They assume one page of comments and reviews (100 each). The issue and its comments are fetched in parallel.
 
 | Step | GitHub calls | Pod deadline |
 | --- | --- | --- |
-| Planner | 474 s | 600 s |
-| Reviewer | 181 s | 300 s |
-| Coder | 1,008 s | 1,200 s |
-| Coder-fix | 925 s | 1,080 s |
+| Planner | 468 s | 600 s |
+| Reviewer | 171 s | 300 s |
+| Coder | 1,000 s | 1,200 s |
+| Coder-fix | 915 s | 1,080 s |
 
-The pod deadlines also cover model work and platform-services calls. The factory-v1 workflow deadline is 3,600 seconds and covers the sequential pods, including foreman and run reporting. Recalculate both budgets before increasing any timeout override.
+The pod deadlines also cover model work and platform-services calls. The factory-v1 workflow deadline is 3,600 seconds and covers the sequential pods, including foreman and run reporting. Recalculate both budgets before increasing any timeout.
 
 ### Step contracts
 

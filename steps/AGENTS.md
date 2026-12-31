@@ -6,7 +6,8 @@ Platform context, threat model and design principles: [../AGENTS.md](../AGENTS.m
 
 - Each step has its own pod, its own ServiceAccount, its own GitHub token and its own image. The image holds only that step's own recipe, scripts and contract, so a step can't see how another step works.
 - Steps run in phases: `setup`, `work`, `handoff` and `post` (`steps/shared/entrypoint.sh`). Only `work` is agentic. Evals run `work` alone on frozen inputs.
-- GitHub and platform-services calls live in the deterministic phases, so a model never depends on them and evals can replay `work`. GitHub calls go through `steps/shared/github-retry.sh`.
+- GitHub and platform-services calls live in the deterministic phases, so a model never depends on them and evals can replay `work`. GitHub API calls go through `steps/shared/github.ts`, and `git` and `gh` commands through `steps/shared/git.ts`.
+- Phase tests replace `fetch` and compare the whole request. Don't stub SDK methods. Git behaviour is tested against a local bare repository.
 - `work` may run installs, tests and builds in the step's own pod, as often as its model needs. Don't move checks into separate containers or steps to keep them away from secrets (see the threat model).
 - Error messages and exit codes: [../docs/error-naming.md](../docs/error-naming.md).
 

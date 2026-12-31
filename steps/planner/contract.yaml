@@ -5,7 +5,9 @@ inputs:
   - path: /workspace/repository   # written by setup in the init container
     format: Read-only Git checkout of the target repository's main branch
   - path: /workspace/issue.json
-    format: JSON from `gh issue view --json number,title,body,comments,url`
+    format: >-
+      JSON with `number`, `title`, `body`, `url` and `comments`, each comment with
+      `author.login`, `authorAssociation`, `body`, `createdAt` and `url`
 
 outputs:
   - path: /workspace/plan.md

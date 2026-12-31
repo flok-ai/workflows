@@ -2,7 +2,7 @@
 
 TypeScript for the two Node steps, foreman and run-reporter, plus render helpers.
 
-- Node 24 runs the TypeScript directly (native type stripping). No runtime npm dependencies.
+- Node 24 runs the TypeScript directly (native type stripping). The Node steps have no runtime npm dependencies. The agent steps' phases in [`steps/`](../steps/README.md) do.
 - Each step's `Dockerfile` copies only the files it needs into its image, at `/opt/flok/`.
 
 | File | Used by |

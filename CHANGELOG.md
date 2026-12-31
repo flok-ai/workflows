@@ -6,10 +6,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Retry a GitHub command that fails on DNS resolution (`error connecting to <host>`) instead of exiting with 1.
 - Fetch the planner issue title, body and comments as JSON so issues without comments still supply their requirements ([#59](https://github.com/flok-ai/workflows/issues/59)).
 
 ### Changed
 
+- Agent step setup and handoff phases are TypeScript and call GitHub with `@octokit/rest`. `issue.json` comments carry only `author.login`, `authorAssociation`, `body`, `createdAt` and `url`. Publish new step images before applying the templates.
 - Use `agent-base` 0.6.0 and its Goose defaults for provider, tool approval mode and telemetry. The agent steps no longer set `GOOSE_PROVIDER`, `GOOSE_MODE` or `GOOSE_TELEMETRY_ENABLED` ([flok-ai/agent-images#36](https://github.com/flok-ai/agent-images/pull/36)). The smoke test still overrides the provider with `vercel_ai_gateway`.
 - Pin every agent image by its immutable ACR tag with `AGENT_BASE_IMAGE` in `defaults.env`, and record the workflow version and agent turn caps on each run ([#47](https://github.com/flok-ai/workflows/issues/47)). `make resolve-versions`, apply-time digests and the `ACR` variable are gone. Deploy [platform-services#110](https://github.com/flok-ai/platform-services/issues/110) first.
 - Rename `initial-release` to `poc`. Platform-services records new runs with workflow type `poc`.
