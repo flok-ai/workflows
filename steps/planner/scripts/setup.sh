@@ -3,7 +3,7 @@
 # so the agent gets a read-only checkout. Was inline shell in workflow.yaml.
 # On failure, writes the reason to /workspace/.setup-reason for run to print.
 # shellcheck source=/dev/null
-. /opt/flok/github-retry.sh
+. /opt/flok/steps/shared/github-retry.sh
 
 fail() {
   printf '%s\n' "$2" | tee /workspace/.setup-reason >&2

@@ -2,7 +2,7 @@
 set -eu
 
 # shellcheck source=/dev/null
-. /opt/flok/github-retry.sh
+. /opt/flok/steps/shared/github-retry.sh
 
 cd /workspace/repository
 test -s /workspace/reply.md

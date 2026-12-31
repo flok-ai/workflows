@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { coderHandoff } from '../steps/coder/scripts/handoff.ts';
+import { githubClient } from '../steps/shared/github.ts';
 
 const prUrl = 'https://github.com/example/repo/pull/42';
 const taskBranch = 'agent/7-test-retry';
@@ -26,7 +28,7 @@ function fixture(t) {
   mkdirSync(join(directory, 'scripts'));
   mkdirSync(join(directory, 'repository'));
   write('github-retry.sh', readFileSync(new URL('../steps/shared/github-retry.sh', import.meta.url)));
-  write('download-plan.sh', 'exit 0\n');
+  write('download-plan.ts', '');
   executable('sleep', 'printf "%s\\n" "$1" >> "$TEST_DIR/sleep.calls"\n');
   for (const name of ['git', 'gh', 'sleep']) {
     write(name + '.calls', '');
@@ -40,8 +42,9 @@ printf '\\n' >> "$TEST_DIR/${name}.calls"
 
   function script(path) {
     return readFileSync(new URL('../steps/' + path, import.meta.url), 'utf8')
+      .replace(/^phases=.*$/m, 'phases="$TEST_DIR/scripts"')
       .replaceAll('/workspace/', '"$TEST_DIR"/')
-      .replaceAll('/opt/flok/', '"$TEST_DIR"/');
+      .replaceAll('/opt/flok/steps/shared/', '"$TEST_DIR"/');
   }
 
   function run(input, ...args) {
@@ -64,6 +67,7 @@ printf '\\n' >> "$TEST_DIR/${name}.calls"
 
   return {
     calls,
+    directory,
     mock,
     read,
     run,
@@ -141,27 +145,16 @@ test('planner init records an exhausted GitHub failure and run reports 75 withou
   assert.equal(run.stderr, env.read('.setup-reason'));
 });
 
-test('review handoff posts once and the entrypoint reports an ambiguous timeout as 75', (t) => {
+test('the entrypoint dispatches a TypeScript phase and passes its status to post', (t) => {
   const env = fixture(t);
-  env.mock('gh', `printf '%s\\n' 'i/o timeout: ${privateOutput}' >&2
-    exit 1`);
-  env.write('.review-pr.json', JSON.stringify({
-    number: 42,
-    headRefOid: taskHead,
-  }));
-  env.write('.review-verdict', 'approve\n');
-  env.write('review.md', 'Verdict: approve\n');
   env.write('scripts/work.sh', 'exit 0\n');
-  env.write('scripts/handoff.sh', env.script('reviewer/scripts/handoff.sh'));
+  env.write('scripts/handoff.ts', 'const status: number = 75;\nprocess.exitCode = status;\n');
   env.write('scripts/post.sh', 'printf "Post received %s\\n" "$1"\n');
 
   const result = env.run(env.script('shared/entrypoint.sh'), 'run');
   assert.equal(result.status, 75, result.stderr);
   assert.equal(result.stdout, 'Post received 75\n');
-  assert.equal(result.stderr, 'GitHub temporarily unavailable\n');
-  assert.equal(env.calls('gh').length, 1);
-  assert.match(env.calls('gh')[0], /^api --silent --method POST /);
-  assert.deepEqual(env.calls('sleep'), []);
+  assert.equal(result.stderr, '');
 });
 
 test('a command that exceeds its allotted time is treated as transient', (t) => {
@@ -255,16 +248,59 @@ function mockCoder(t, remoteHead) {
   return env;
 }
 
-test('coder recovers a successful push and reuses a PR after their responses are lost', (t) => {
-  const env = mockCoder(t, taskHead);
-  env.mock('gh', `case "$1 $2" in
-    'pr create') printf '%s\\n' 'HTTP 502: ${privateOutput}' >&2; exit 1 ;;
-    'pr list') printf '%s\\n' '${prUrl}' ;;
-    *) exit 99 ;;
-  esac`);
+function coderTransport(t, env, respond) {
+  const calls = [];
+  const delays = [];
+  const oldPath = process.env.PATH;
+  const oldTestDir = process.env.TEST_DIR;
+  process.env.PATH = env.directory + delimiter + oldPath;
+  process.env.TEST_DIR = env.directory;
+  t.after(() => {
+    process.env.PATH = oldPath;
+    if (oldTestDir === undefined) {
+      delete process.env.TEST_DIR;
+    } else {
+      process.env.TEST_DIR = oldTestDir;
+    }
+  });
+  const errors = t.mock.method(console, 'error', () => {});
+  const client = githubClient('ghs_fixture', async (url, init) => {
+    const call = {
+      url: new URL(url),
+      method: init.method,
+      body: init.body ? JSON.parse(init.body) : undefined,
+    };
+    calls.push(call);
+    return respond(call);
+  });
+  return {
+    calls,
+    delays,
+    errors,
+    run: () => coderHandoff(env.directory, 'example/repo', '7', client, async (milliseconds) => {
+      delays.push(milliseconds);
+    }),
+  };
+}
 
-  const result = env.run(env.script('coder/scripts/handoff.sh'));
-  assert.equal(result.status, 0, result.stderr);
+function existingPr(repoId = 51) {
+  return {
+    html_url: prUrl,
+    head: {
+      ref: taskBranch,
+      repo: { id: repoId },
+    },
+    base: { repo: { id: 51 } },
+  };
+}
+
+test('coder recovers a successful push and reuses a PR after their responses are lost', async (t) => {
+  const env = mockCoder(t, taskHead);
+  const github = coderTransport(t, env, ({ method }) => method === 'POST'
+    ? Response.json({ message: privateOutput }, { status: 502 })
+    : Response.json([existingPr(52), existingPr()]));
+
+  await github.run();
   assert.equal(env.read('.pr-url'), prUrl + '\n');
   assert.deepEqual(env.calls('git').map((call) => call.split(' ')[0]), [
     'branch',
@@ -275,58 +311,60 @@ test('coder recovers a successful push and reuses a PR after their responses are
     'push',
     'ls-remote',
   ]);
-  assert.deepEqual(env.calls('gh').map((call) => call.split(' ').slice(0, 2).join(' ')), [
-    'pr create',
-    'pr list',
-  ]);
-  assert.deepEqual(env.calls('sleep'), ['2', '2']);
+  assert.deepEqual(github.calls.map((call) => call.method), ['POST', 'GET']);
+  assert.deepEqual(github.calls[0].body, {
+    base: 'main',
+    head: taskBranch,
+    title: 'Test PR',
+    body: 'Closes #7\n',
+  });
+  assert.equal(github.calls[1].url.searchParams.get('head'), 'example:' + taskBranch);
+  assert.equal(github.calls[1].url.searchParams.get('base'), 'main');
+  assert.deepEqual(github.delays, [2000, 2000]);
+  assert.doesNotMatch(JSON.stringify(github.errors.mock.calls.map((call) => call.arguments)), /private-test-response/);
 });
 
-test('coder stops if another branch already holds a different commit', (t) => {
+test('coder stops if another branch already holds a different commit', async (t) => {
   const env = mockCoder(t, 'c'.repeat(40));
-  env.mock('gh', 'exit 99\n');
-
-  const result = env.run(env.script('coder/scripts/handoff.sh'));
-  assert.equal(result.status, 1, result.stderr);
+  const github = coderTransport(t, env, () => assert.fail('Unexpected GitHub request'));
+  await assert.rejects(github.run(), { exitCode: 1 });
   assert.equal(env.calls('git').filter((call) => call.startsWith('push ')).length, 2);
-  assert.deepEqual(env.calls('gh'), []);
+  assert.deepEqual(github.calls, []);
 });
 
-test('coder does not create another PR when its recovery lookup fails', (t) => {
+test('coder does not create another PR when its recovery lookup fails', async (t) => {
   const env = mockCoder(t, taskHead);
-  env.mock('gh', `case "$1 $2" in
-    'pr create'|'pr list') printf '%s\\n' 'connection refused' >&2; exit 1 ;;
-    *) exit 99 ;;
-  esac`);
-
-  const result = env.run(env.script('coder/scripts/handoff.sh'));
-  assert.equal(result.status, 75, result.stderr);
-  assert.deepEqual(env.calls('gh').map((call) => call.split(' ').slice(0, 2).join(' ')), [
-    'pr create',
-    'pr list',
-    'pr list',
+  const github = coderTransport(t, env, () => {
+    throw new Error('connection refused: ' + privateOutput);
+  });
+  await assert.rejects(github.run(), {
+    message: 'GitHub temporarily unavailable',
+    exitCode: 75,
+  });
+  assert.deepEqual(github.calls.map((call) => call.method), [
+    'POST',
+    'GET',
+    'GET',
   ]);
 });
 
-test('coder retries PR creation when the lookup confirms there is no PR', (t) => {
+test('coder retries PR creation when the lookup confirms there is no PR', async (t) => {
   const env = mockCoder(t, taskHead);
-  env.mock('gh', `case "$1 $2" in
-    'pr create')
-      if [ "$(wc -l < "$TEST_DIR/gh.calls")" -eq 1 ]; then
-        printf '%s\\n' 'connection refused' >&2
-        exit 1
-      fi
-      printf '%s\\n' '${prUrl}' ;;
-    'pr list') exit 0 ;;
-    *) exit 99 ;;
-  esac`);
-
-  const result = env.run(env.script('coder/scripts/handoff.sh'));
-  assert.equal(result.status, 0, result.stderr);
+  let creates = 0;
+  const github = coderTransport(t, env, ({ method }) => {
+    if (method === 'GET') {
+      return Response.json([]);
+    }
+    creates += 1;
+    return creates === 1
+      ? Response.json({ message: privateOutput }, { status: 503 })
+      : Response.json({ html_url: prUrl }, { status: 201 });
+  });
+  await github.run();
   assert.equal(env.read('.pr-url'), prUrl + '\n');
-  assert.deepEqual(env.calls('gh').map((call) => call.split(' ').slice(0, 2).join(' ')), [
-    'pr create',
-    'pr list',
-    'pr create',
+  assert.deepEqual(github.calls.map((call) => call.method), [
+    'POST',
+    'GET',
+    'POST',
   ]);
 });

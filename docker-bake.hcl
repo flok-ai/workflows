@@ -73,6 +73,9 @@ target "planner" {
 target "coder" {
   inherits = ["_agent-step"]
   context  = "steps/coder"
+  contexts = {
+    project = "."
+  }
   labels = {
     "org.opencontainers.image.title" = "flok/coder"
   }
@@ -82,6 +85,9 @@ target "coder" {
 target "reviewer" {
   inherits = ["_agent-step"]
   context  = "steps/reviewer"
+  contexts = {
+    project = "."
+  }
   labels = {
     "org.opencontainers.image.title" = "flok/reviewer"
   }

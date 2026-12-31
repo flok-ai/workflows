@@ -27,22 +27,21 @@ Each image is built `FROM agent-base`, which provides the toolchain (Goose, `gh`
 ├── Dockerfile
 ├── contract.yaml            → /opt/flok/contract.yaml
 ├── recipe.yaml              → /opt/flok/recipe.yaml
-├── scripts/                 → /opt/flok/scripts/
-│   ├── setup.sh
+├── scripts/                 → /opt/flok/steps/<step>/scripts/
+│   ├── setup.sh or setup.ts
 │   ├── work.sh
-│   ├── handoff.sh
+│   ├── handoff.sh or handoff.ts
 │   └── post.sh
 └── workflow-template.yaml   # not in the image: workflows call it through templateRef
 ```
 
 #### Shared Scripts
 
-Every agent step image gets these files copied from `shared/`:
-- `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint`
-- `report-step.ts` as `/opt/flok/report-step.ts`
-- `github-retry.sh` as `/opt/flok/github-retry.sh`
+Each image installs `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint` and copies the shared files it uses to `/opt/flok/steps/shared/`. The in-image layout preserves relative TypeScript imports. The entry point invokes Node for a `.ts` phase and `sh` for a `.sh` phase.
 
-Coder, reviewer and coder-fix also copy `download-plan.sh` to `/opt/flok/download-plan.sh`.
+- `index.ts` exposes plan upload and download. `plans.ts` handles the signed transfer and integrity checks. Coder and coder-fix setup call it through `download-plan.ts`.
+- `platform-services.ts` holds the service address and token reader used by plan transfer and step reporting.
+- `github.ts` handles Octokit API requests in coder handoff and reviewer setup and handoff. Their images install `@octokit/rest` from the root lockfile. The shell retry helper covers Git and GitHub CLI commands.
 
 #### Configured in workflows
 

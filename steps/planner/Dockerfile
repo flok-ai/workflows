@@ -4,12 +4,11 @@
 ARG AGENT_BASE_IMAGE
 FROM ${AGENT_BASE_IMAGE}
 
-# shared is a Bake named context (docker-bake.hcl), not a FROM stage, which hadolint can't see.
+# shared is a Bake named context (docker-bake.hcl), which hadolint cannot see.
+# Keep the source layout for relative imports between phases and shared files.
 # hadolint ignore=DL3022
-COPY --from=shared report-step.ts /opt/flok/report-step.ts
+COPY --from=shared report-step.ts platform-services.ts github-retry.sh index.ts plans.ts run-phase.ts /opt/flok/steps/shared/
 # hadolint ignore=DL3022
 COPY --from=shared --chmod=0555 entrypoint.sh /usr/local/bin/planner-entrypoint
-# hadolint ignore=DL3022
-COPY --from=shared github-retry.sh /opt/flok/github-retry.sh
 COPY recipe.yaml contract.yaml /opt/flok/
-COPY scripts/ /opt/flok/scripts/
+COPY scripts/ /opt/flok/steps/planner/scripts/

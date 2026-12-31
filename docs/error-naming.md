@@ -100,6 +100,7 @@ Good and bad:
 - Reasons go to stderr as one sentence, same style as above, for example `No task commits to push` (`steps/coder/scripts/handoff.sh`).
 - Planner setup uses a `fail <code> <reason>` helper (`steps/planner/scripts/setup.sh`). It writes the reason to stderr and to `/workspace/.setup-reason`, which `steps/shared/entrypoint.sh` prints in the main container's log.
 - Factory-v1 GitHub calls log fixed retry and failure messages. They include the numeric HTTP status for permanent client errors. The helper inspects stderr privately and forwards stdout only after a successful call.
+- TypeScript phases use `PhaseError` for fixed operation messages and exit codes. The plan helpers use `PlanError` for fixed transfer messages. `runPhase()` logs those messages and uses a fixed fallback for other errors.
 - Exit codes: see [Exit codes](#exit-codes).
 
 ## Exit codes
