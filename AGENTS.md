@@ -4,6 +4,7 @@
 
 - Always use braces for conditional and loop bodies.
 - Put properties on separate lines in multi-property objects and types; expand longer arrays for review. Preserve short, simple lists.
+- Error classes, log messages and exit codes: [docs/error-naming.md](docs/error-naming.md).
 - Run `npm ci` to install development tooling, `npm run lint` to check, and `npm run lint:fix` to apply ESLint style fixes. Runtime scripts remain dependency-free.
 
 ## Workflows and Kustomize
