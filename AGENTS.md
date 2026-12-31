@@ -38,6 +38,7 @@ flok is an MVP. Use best practice where it's foundational; elsewhere, prefer wha
 - Always use braces for conditional and loop bodies.
 - Put properties on separate lines in multi-property objects and types; expand longer arrays for review. Preserve short, simple lists.
 - Error classes, log messages and exit codes: [docs/error-naming.md](docs/error-naming.md).
+- `npm run lint` also checks YAML syntax in every `.yaml`/`.yml` file, including step `contract.yaml` files. A plain value cannot start with a backtick, `@` or other YAML indicators; quote it or use `>-`.
 - Run `npm ci` to install tooling, `npm run lint` to check, and `npm run lint:fix` to apply ESLint style fixes. The agent-step images install the locked `@octokit/rest` runtime dependency for their GitHub API calls.
 
 ## Workflows and Kustomize
