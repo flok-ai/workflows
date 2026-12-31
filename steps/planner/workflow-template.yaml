@@ -80,7 +80,7 @@ spec:
         - name: setup
           image: aisdlctb1fcr.azurecr.io/workflows/planner:<commit>   # stamped at render
           command: [/usr/local/bin/agent-entrypoint]
-          args: [planner-entrypoint, init]       # runs setup.sh, records the result for run
+          args: [planner-entrypoint, init]       # records the setup result for run
           envFrom:
             - configMapRef:
                 name: agent-env

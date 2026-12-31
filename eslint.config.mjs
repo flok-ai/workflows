@@ -4,11 +4,15 @@ import tsParser from '@typescript-eslint/parser';
 
 export default defineConfig([
   {
-    files: ['scripts/**/*.ts'],
+    files: ['scripts/**/*.ts', 'steps/**/*.ts'],
     languageOptions: { parser: tsParser },
   },
   {
-    files: ['scripts/**/*.ts', '*.mjs'],
+    files: [
+      'scripts/**/*.ts',
+      'steps/**/*.ts',
+      '*.mjs',
+    ],
     plugins: { '@stylistic': stylistic },
     rules: {
       curly: ['error', 'all'],

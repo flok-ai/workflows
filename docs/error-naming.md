@@ -76,7 +76,7 @@ Good and bad:
   - `Pull request context unavailable: <reason>` (`scripts/run-reporter.ts`)
   - `Issue context unavailable: <reason>` (`scripts/foreman-issue-context.ts`)
   - `Assessment omitted: file missing or unreadable` (`steps/shared/report-step.ts`)
-  - `Precondition failed: task branch already exists: <branches>` (`steps/planner/scripts/setup.sh`)
+  - `Precondition failed: task branch already exists: <branches>` (`steps/planner/scripts/setup.ts`)
 - `GitHubLookupError` and `TldrError` messages are written as detail, lower case, for example `gateway returned HTTP 502`.
 
 ## System error codes as detail
@@ -95,12 +95,11 @@ Good and bad:
   - `credits_exhausted`
 - Steps report the raw `exitCode`. This repository defines no outcome names such as `precondition_failed`.
 
-## Shell steps
+## Step phases
 
-- Reasons go to stderr as one sentence, same style as above, for example `No task commits to push` (`steps/coder/scripts/handoff.sh`).
-- Planner setup uses a `fail <code> <reason>` helper (`steps/planner/scripts/setup.sh`). It writes the reason to stderr and to `/workspace/.setup-reason`, which `steps/shared/entrypoint.sh` prints in the main container's log.
-- Factory-v1 GitHub calls log fixed retry and failure messages. They include the numeric HTTP status for permanent client errors. The helper inspects stderr privately and forwards stdout only after a successful call.
-- Exit codes: see [Exit codes](#exit-codes).
+- Factory-v1 GitHub calls log fixed retry and failure messages, including the numeric HTTP status for permanent client errors. The subprocess helper inspects stderr privately and forwards stdout only after a successful call.
+- TypeScript phases use `PhaseError` for fixed operation messages and exit codes. The plan helpers use `PlanError` for fixed transfer messages. `runPhase()` logs those messages and uses a fixed fallback for other errors.
+- Planner setup also saves its failure reason to `/workspace/.setup-reason`. The dispatcher prints it in the main container's log after reading the setup result.
 
 ## Exit codes
 
@@ -117,7 +116,7 @@ A step's exit code is the only outcome Argo and the step report carry. platform-
 | `1` | | general failure | any phase |
 | `64` | `EX_USAGE` | the entrypoint was called with wrong arguments | `steps/shared/entrypoint.sh` |
 | `75` | `EX_TEMPFAIL` | GitHub was temporarily unavailable. Run classification depends on [platform-services#132](https://github.com/flok-ai/platform-services/issues/132) | setup and handoff |
-| `78` | `EX_CONFIG` | precondition failed, for example a task branch already exists | `steps/planner/scripts/setup.sh` |
+| `78` | `EX_CONFIG` | precondition failed, for example a task branch already exists | `steps/planner/scripts/setup.ts` |
 | `143` | SIGTERM | the step was ended by SIGTERM, for example at a deadline | `steps/shared/entrypoint.sh` |
 
 - List the codes a step exits with on purpose, besides 0, 1 and 64, under `outcome.exit-codes` in its `contract.yaml`.

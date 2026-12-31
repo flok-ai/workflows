@@ -27,22 +27,21 @@ Each image is built `FROM agent-base`, which provides the toolchain (Goose, `gh`
 ├── Dockerfile
 ├── contract.yaml            → /opt/flok/contract.yaml
 ├── recipe.yaml              → /opt/flok/recipe.yaml
-├── scripts/                 → /opt/flok/scripts/
-│   ├── setup.sh
+├── scripts/                 → /opt/flok/steps/<step>/scripts/
+│   ├── setup.ts
 │   ├── work.sh
-│   ├── handoff.sh
-│   └── post.sh
+│   └── handoff.ts
 └── workflow-template.yaml   # not in the image: workflows call it through templateRef
 ```
 
 #### Shared Scripts
 
-Every agent step image gets these files copied from `shared/`:
-- `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint`
-- `report-step.ts` as `/opt/flok/report-step.ts`
-- `github-retry.sh` as `/opt/flok/github-retry.sh`
+Each image installs `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint` and copies the shared files it uses to `/opt/flok/steps/shared/`. The in-image layout preserves relative TypeScript imports. The entry point runs setup, handoff and post with Node and work with `sh`.
 
-Coder, reviewer and coder-fix also copy `download-plan.sh` to `/opt/flok/download-plan.sh`.
+- `index.ts` exposes plan upload and download. `plans.ts` handles the signed transfer and integrity checks.
+- `platform-services.ts` holds the service address and token reader used by plan transfer and step reporting. `post.ts` reads the recorded start time and calls the reporter with the role and exit status.
+- `github.ts` handles Octokit API requests and retry policy. Agent-step images install `@octokit/rest` from the root lockfile. `issue.ts` writes the shared issue document in the shape used by the step contracts.
+- `github-command.ts` runs Git and the GitHub CLI for clone, checkout and push. It wraps commands with GNU `timeout` and keeps command stderr separate from the timeout monitor's diagnostics.
 
 #### Configured in workflows
 
@@ -93,11 +92,11 @@ Setup and handoff retry safe GitHub calls after HTTP 408, HTTP 5xx, or a transpo
 
 | Call | Timeout per attempt | Maximum attempts | Environment override |
 | --- | --- | --- | --- |
-| GitHub CLI API operations | 15 s | 3 | `GITHUB_ATTEMPT_TIMEOUT` |
+| GitHub REST and GraphQL requests | 15 s | 3 | `GITHUB_ATTEMPT_TIMEOUT` |
 | Git push, remote lookup and PR checkout | 60 s | 3 | `GITHUB_GIT_TIMEOUT` |
 | Clone | 180 s | 2 | `GITHUB_CLONE_TIMEOUT` |
 
-Retries wait 2 seconds and then 5 seconds where a third attempt is allowed. Each attempt allows 1 additional second to force termination. Review and comment posts get one attempt. An unrecovered transient failure exits with 75 and is reported by `post`.
+Retries wait 2 seconds and then 5 seconds where a third attempt is allowed. Subprocess attempts allow 1 additional second to force termination. Review and comment posts get one attempt. An unrecovered transient failure exits with 75 and is reported by `post`.
 
 The default timeouts and pauses give these upper bounds for GitHub calls, including coder's recovery lookups.
 

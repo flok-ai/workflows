@@ -1,13 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { platformServices } from './platform-services.ts';
 
 const transcriptPath = '/workspace/transcript.json';
 const contentType = 'application/json';
 
 async function platformRequest(path: string, method: string, body: object, timeout: number) {
-  const token = (await readFile('/var/run/secrets/platform-services/token', 'utf8')).trim();
-  return fetch('http://platform-services.platform.svc.cluster.local/api' + path, {
+  const token = (await platformServices.readToken()).trim();
+  return fetch(platformServices.baseUrl + '/api' + path, {
     method,
     headers: {
       Authorization: 'Bearer ' + token,
@@ -236,8 +237,4 @@ export async function reportStep(startedAt: string, exitCode: number, role?: str
   } catch {
     console.log('Step report failed');
   }
-}
-
-if (import.meta.main) {
-  await reportStep(process.argv[2], Number(process.argv[3]), process.argv[4]);
 }

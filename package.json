@@ -12,5 +12,8 @@
     "@typescript-eslint/parser": "8.76.0",
     "eslint": "10.17.0"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@octokit/rest": "22.0.1"
+  }
 }

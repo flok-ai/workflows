@@ -3,6 +3,7 @@ import childProcess from 'node:child_process';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
+import { postStep } from '../steps/shared/post.ts';
 import { reportStep } from '../steps/shared/report-step.ts';
 
 const startedAt = '2026-01-01T00:00:00Z';
@@ -10,7 +11,7 @@ const transcript = Buffer.from('{"accumulated_usage":{"input_tokens":4,"output_t
 const sasUrl = 'https://example.test/transcript?secret=fake';
 const api = 'http://platform-services.platform.svc.cluster.local/api';
 
-function mockReport(t, { failedExport = false, exported = transcript, summary, branch, assessment, request }) {
+function mockReport(t, { failedExport = false, exported = transcript, summary, branch, assessment, request, startFile }) {
   let tokenReads = 0;
   const goose = t.mock.method(childProcess, 'execFileSync', (command) => {
     if (command === 'git') {
@@ -24,6 +25,12 @@ function mockReport(t, { failedExport = false, exported = transcript, summary, b
     }
   });
   t.mock.method(fs, 'readFile', async (path) => {
+    if (path === '/workspace/.step-started-at') {
+      if (startFile === undefined) {
+        throw new Error('No recorded start time');
+      }
+      return startFile;
+    }
     if (path === '/workspace/summary.md') {
       if (summary === undefined) {
         throw new Error('No summary');
@@ -57,6 +64,26 @@ function mockReport(t, { failedExport = false, exported = transcript, summary, b
     timeout,
   };
 }
+
+test('shared post uses the recorded start time and preserves role and exit code', async (t) => {
+  const { fetch } = mockReport(t, {
+    failedExport: true,
+    startFile: startedAt + '\n',
+    branch: 'agent/7-test-retry\n',
+    request: async () => Response.json({}),
+  });
+  await postStep('/workspace', 143, 'coder');
+  const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+  assert.equal(body.startedAt, startedAt);
+  assert.equal(body.exitCode, 143);
+  assert.equal(body.branch, 'agent/7-test-retry');
+});
+
+test('shared post reports a missing timestamp before sending a request', async (t) => {
+  const { fetch } = mockReport(t, { request: async () => Response.json({}) });
+  await assert.rejects(postStep('/workspace', 1), { message: 'Step start timestamp unavailable' });
+  assert.equal(fetch.mock.calls.length, 0);
+});
 
 for (const [exitCode, timeoutMs] of [[0, 60_000], [143, 4000]]) {
   test('exports the transcript and reports usage for exit code ' + exitCode, async (t) => {
