@@ -15,6 +15,9 @@
 - **Establish deployment and usage status first.** Before proposing migration machinery, check what is deployed and what consumes it. If unknown, ask.
 - Do not add backward compatibility, staged migrations, rollback procedures, temporary resources or edge-case guards unless an existing consumer or explicit requirement needs them. When nothing consumes a resource, replace or delete it.
 - Do not add layers, abstractions, services or roles that no current task needs. Target-design ideas go into an issue, not the implementation.
+- **Start with the simplest design, including for security.** Each added component or layer names the problem it solves today and what it costs.
+- Use the tool's standard pattern first. If the structure needs another workaround for each new need, propose changing the structure.
+- **Existing rules are choices, not constraints.** When one blocks the simple design, name it and ask whether it still applies. Give new rules a short reason.
 - Size research and reviews to the question: lead with the conclusion, one line per finding, detail only where the implementer needs it.
 
 ### Verify, don't guess
@@ -38,6 +41,7 @@
 
 ### Security framing
 
+- **Isolation gives agents freedom.** In flok, the disposable pod and its per-role credentials are the boundary. Inside it, agents run, try and prototype what the task needs, without asking. Judge a risk by what it lets a run reach beyond that boundary, and say what that is. Don't add isolation inside it to hide a pod's credentials from its own agent. [Principles](https://github.com/flok-ai/flok/blob/main/architecture/00-principles.md).
 - **Config != boundary.** A mitigation is not a guarantee. Never round one up to the other for a cleaner sentence.
 - Only OS-level mechanisms (container, VM, restricted user) claim "boundary." Config-file rules that match command strings are deterrents, not boundaries.
 - Before writing "this protects X," ask whether it protects X or merely discourages something.

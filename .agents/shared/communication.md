@@ -15,6 +15,7 @@
 ### Writing style
 
 - Succinct. Load-bearing information only. No fluff.
+- Use plain words. Define a new term before relying on it.
 - Full sentences not required. Prefer bullets.
 - Keep tables succinct. Drop a row/column that says the same thing in every cell.
 - No preamble, no summary-of-what-you-just-read sections.
