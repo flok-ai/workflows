@@ -149,3 +149,29 @@ test('reviewer setup rejects a pull request of another repository before any req
   assert.equal(result.stderr, 'Expected a pull request URL of the task repository\n');
   assert.equal(existsSync(join(step.directory, 'requests')), false);
 });
+
+test('planner init records an exhausted GitHub failure and run reports 75 without work', (t) => {
+  const step = install(t, 'planner', { 'post.sh': 'printf "Post received %s\\n" "$1"\n' });
+  // Retry pauses are real here: 2 s and 5 s.
+  const init = run(step, ['init'], { fetch: 'return new Response(null, { status: 503 });' });
+
+  assert.equal(init.status, 0, init.stderr);
+  assert.equal(step.read('.setup-result'), '75\n');
+  assert.equal(step.read('requests').trim().split('\n').length, 3);
+  assert.equal(step.read('.setup-reason'), 'GitHub unavailable: task branch check failed\n');
+
+  const main = run(step, ['run']);
+  assert.equal(main.status, 75, main.stderr);
+  assert.equal(main.stdout, 'Post received 75\n');
+  assert.equal(main.stderr, step.read('.setup-reason'));
+});
+
+for (const phase of ['setup', 'handoff']) {
+  test(`coder-fix ${phase} reads its inputs from the environment`, (t) => {
+    const step = install(t, 'coder-fix');
+
+    const result = run(step, [phase], { env: { TASK_REPOSITORY: 'not-a-repository' } });
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, 'Invalid task repository\n');
+  });
+}

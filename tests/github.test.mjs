@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createGitHub, readWithRetry, writeOnce } from '../steps/shared/github.ts';
+import { createGitHub, readWithRetry, requestOnce } from '../steps/shared/github.ts';
 import { writeIssue } from '../steps/shared/issue.ts';
 import { runPhase } from '../steps/shared/phase.ts';
 import { api, comment, issue, repository } from './github-fixtures.mjs';
@@ -56,7 +56,7 @@ for (const [name, fail] of Object.entries(failures)) {
   test('a write sends one request on ' + name, async (t) => {
     const { log, pauses, requests } = setUp(t, fail);
 
-    assert.equal(await runPhase(() => writeOnce(getIssue(github()))), 75);
+    assert.equal(await runPhase(() => requestOnce(getIssue(github()))), 75);
     assert.equal(requests.length, 1);
     assert.deepEqual(pauses, []);
     assert.deepEqual(log, ['GitHub temporarily unavailable']);
@@ -75,7 +75,7 @@ test('a request that hangs is cut off and treated as transient', async (t) => {
     });
   }));
 
-  assert.equal(await runPhase(() => writeOnce(getIssue(github()))), 75);
+  assert.equal(await runPhase(() => requestOnce(getIssue(github()))), 75);
   assert.equal(requests.length, 1);
 });
 

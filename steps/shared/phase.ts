@@ -10,14 +10,22 @@ export class PhaseError extends Error {}
 // Exit code 75: a GitHub call failed in a way that may pass on another try.
 export class GitHubUnavailableError extends Error {}
 
-export function exitCodeFor(error: unknown) {
-  return error instanceof GitHubUnavailableError ? 75 : 1;
+// Exit code 78: the task must not start in the repository's current state.
+export class PreconditionError extends Error {}
+
+function exitCodeFor(error: unknown) {
+  if (error instanceof GitHubUnavailableError) {
+    return 75;
+  }
+  return error instanceof PreconditionError ? 78 : 1;
 }
 
-export function logError(error: unknown) {
+export function safeMessage(error: unknown) {
   // Request, file and command errors can carry URLs, tokens or response bodies.
-  const safe = error instanceof PhaseError || error instanceof GitHubUnavailableError;
-  console.error(safe ? error.message : 'Step phase failed');
+  const safe = error instanceof PhaseError ||
+    error instanceof GitHubUnavailableError ||
+    error instanceof PreconditionError;
+  return safe ? error.message : 'Step phase failed';
 }
 
 // Runs a phase and returns its exit code.
@@ -26,7 +34,7 @@ export async function runPhase(phase: () => Promise<void>) {
     await phase();
     return 0;
   } catch (error) {
-    logError(error);
+    console.error(safeMessage(error));
     return exitCodeFor(error);
   }
 }

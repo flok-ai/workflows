@@ -48,7 +48,7 @@ export function createGitHub({ auth = process.env.GH_TOKEN, timeout = 15_000 } =
 }
 
 // One request. HTTP 408, 5xx and failures without a response are transient.
-export async function writeOnce<T>(request: () => Promise<T>) {
+export async function requestOnce<T>(request: () => Promise<T>) {
   try {
     return await request();
   } catch (error) {
@@ -65,5 +65,5 @@ export async function writeOnce<T>(request: () => Promise<T>) {
 }
 
 export function readWithRetry<T>(request: () => Promise<T>) {
-  return withRetry(3, () => writeOnce(request));
+  return withRetry(3, () => requestOnce(request));
 }

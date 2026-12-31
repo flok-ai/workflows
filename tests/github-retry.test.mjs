@@ -120,28 +120,6 @@ for (const status of [404, 422, 429]) {
   });
 }
 
-test('planner init records an exhausted GitHub failure and run reports 75 without work', (t) => {
-  const env = fixture(t);
-  env.mock('gh', `printf '%s\\n' 'error connecting to api.github.com ${privateOutput}' >&2
-    exit 1`);
-  env.write('step/scripts/setup.sh', env.script('planner/scripts/setup.sh'));
-  env.write('step/scripts/work.sh', 'printf "Work ran\\n"\n');
-  env.write('step/scripts/post.sh', 'printf "Post received %s\\n" "$1"\n');
-  const entrypoint = env.script('shared/entrypoint.sh');
-
-  const init = env.run(entrypoint, 'init');
-  assert.equal(init.status, 0, init.stderr);
-  assert.equal(env.read('.setup-result'), '75\n');
-  assert.equal(env.calls('gh').length, 3);
-  assert.deepEqual(env.calls('sleep'), ['2', '5']);
-  assert.equal(env.read('.setup-reason'), 'GitHub unavailable: task branch check failed\n');
-
-  const run = env.run(entrypoint, 'run');
-  assert.equal(run.status, 75, run.stderr);
-  assert.equal(run.stdout, 'Post received 75\n');
-  assert.equal(run.stderr, env.read('.setup-reason'));
-});
-
 test('a command that exceeds its allotted time is treated as transient', (t) => {
   const env = fixture(t);
   env.mock('gh', 'exec tail -f /dev/null\n');
