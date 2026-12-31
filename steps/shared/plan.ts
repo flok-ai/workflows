@@ -1,7 +1,7 @@
 // Downloads the run's single uploaded plan and verifies its size and SHA-256.
 import { createHash } from 'node:crypto';
 import { platformRequest } from './artifacts.ts';
-import { PhaseError, runPhase, writeWorkspaceFile } from './phase.ts';
+import { fetchOrFail, PhaseError, runPhase, writeWorkspaceFile } from './phase.ts';
 
 const timeout = 60_000;
 
@@ -34,7 +34,7 @@ export async function downloadPlan({ workspace }: { workspace: string }) {
   ] = plans;
   const { url } = await platformJson('/artifacts/' + encodeURIComponent(id) + '/sas');
   // The signed URL authorizes this request by itself: send no token, and keep it out of logs.
-  const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+  const response = await fetchOrFail('Plan download failed', url, { signal: AbortSignal.timeout(timeout) });
   if (!response.ok) {
     throw new PhaseError('Plan download failed');
   }

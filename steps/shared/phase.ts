@@ -25,7 +25,22 @@ export function safeMessage(error: unknown) {
   const safe = error instanceof PhaseError ||
     error instanceof GitHubUnavailableError ||
     error instanceof PreconditionError;
-  return safe ? error.message : 'Step phase failed';
+  return safe ? error.message : 'Step phase failed' + systemCode(error);
+}
+
+// A system error code such as ENOENT or ECONNREFUSED, safe to log as detail.
+export function systemCode(error: unknown) {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(code) ? ': ' + code : '';
+}
+
+// fetch, with a safe message when no response arrives.
+export async function fetchOrFail(failure: string, url: string, options: RequestInit) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    throw new PhaseError(failure + systemCode((error as Error).cause));
+  }
 }
 
 // Runs a phase and returns its exit code.

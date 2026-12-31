@@ -1,7 +1,7 @@
 // platform-services requests and artifact uploads, used by the reporter and the plan phases.
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { PhaseError } from './phase.ts';
+import { fetchOrFail, PhaseError } from './phase.ts';
 
 const baseUrl = 'http://platform-services.platform.svc.cluster.local/api';
 const tokenPath = '/var/run/secrets/platform-services/token';
@@ -9,7 +9,7 @@ const tokenPath = '/var/run/secrets/platform-services/token';
 // The token is read on every request: the kubelet refreshes it.
 export async function platformRequest(path: string, method: string, body: object | undefined, timeout: number) {
   const token = (await readFile(tokenPath, 'utf8')).trim();
-  return fetch(baseUrl + path, {
+  return fetchOrFail('platform-services request failed', baseUrl + path, {
     method,
     headers: {
       Authorization: 'Bearer ' + token,
@@ -39,7 +39,7 @@ export async function uploadArtifact({
     throw new PhaseError('Artifact registration failed');
   }
   const { id, upload } = await registered.json();
-  const uploaded = await fetch(upload.url, {
+  const uploaded = await fetchOrFail('Blob upload failed', upload.url, {
     method: 'PUT',
     headers: {
       'Content-Type': contentType,

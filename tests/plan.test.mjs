@@ -176,6 +176,41 @@ for (const [name, responses, message] of [
   });
 }
 
+const refused = () => {
+  throw new TypeError('fetch failed', { cause: Object.assign(new Error('private'), { code: 'ECONNREFUSED' }) });
+};
+
+for (const [name, failAt, message] of [
+  ['platform-services', platformUrl + '/artifacts', 'platform-services request failed: ECONNREFUSED'],
+  ['storage', signedUrl, 'Plan download failed: ECONNREFUSED'],
+]) {
+  test('plan download names a connection failure to ' + name, async (t) => {
+    mockPlatformToken(t);
+    const log = captureLog(t);
+    mockFetch(t, ({ url }) => {
+      if (url === failAt) {
+        return refused();
+      }
+      return url === platformUrl + '/artifacts'
+        ? Response.json({ artifacts: [plan] })
+        : Response.json({ url: signedUrl });
+    });
+    const work = workspace(t);
+
+    assert.equal(await runPhase(() => downloadPlan({ workspace: work.directory })), 1);
+    assert.deepEqual(log, [message]);
+  });
+}
+
+test('an unexpected file error logs only its system code', async (t) => {
+  mockPlatformToken(t);
+  const log = captureLog(t);
+  const work = workspace(t);
+
+  assert.equal(await runPhase(() => handoff({ workspace: work.directory })), 1);
+  assert.deepEqual(log, ['Step phase failed: ENOENT']);
+});
+
 for (const [name, size] of [['an empty', 0], ['an oversized', 1_000_001]]) {
   test('planner handoff rejects ' + name + ' plan without a request', async (t) => {
     const { log, requests, work } = setUp(t, [], { 'plan.md': 'x'.repeat(size) });
