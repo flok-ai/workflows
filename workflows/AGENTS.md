@@ -1,11 +1,33 @@
 # AGENTS.md
 
+Platform context, threat model and design principles: [../AGENTS.md](../AGENTS.md). They apply here first: milestone III changes workflows a lot.
+
+## Changing workflows
+
+- Start from the question being answered, for example "how do I run this PR's workflow next to production?", and keep it in view. Kustomize mechanics are a means, not the topic.
+- Prefer standard Kustomize: bases, overlays, generators, `nameSuffix`. Add `replacements`, render-only ConfigMaps or `yq` steps only when the standard pattern can't do it, and say why.
+- A workflow that diverges gets its own copy of what diverges. Self-contained beats shared when sharing needs plumbing.
+- Preview a branch with `make preview-factory-v1` and `make submit-factory-v1-preview`; production stays untouched. Previews are named `<name>-<short-sha>`. Don't use "test" in names.
+- A step template change reaches the cluster only through a deploy. Runs keep the templates they were submitted with.
+
+### Generate builds you can read
+
+- Every render writes plain files to a gitignored build folder, `builds/<yyyymmdd>-<hhmmss>-<short-sha>/`, one subfolder per workflow. Deploys apply exactly those files.
+- Look at the build folder to see what gets deployed and to debug a render: the generated overlay (`kustomization.yaml`, `replacements.yaml`, `name-references.yaml`) and the final `manifests.yaml` sit side by side.
+- Prefer generating readable files over clever in-place tricks. More files are fine when each one shows a step you can inspect; a positional patch or a post-render stamp hides it. poc's `yq` stamp stays, because poc is frozen.
+
+### No single bundle
+
+- In the poc days, one `kubectl kustomize .` from a root Kustomization rendered everything into one file, which was linted and applied as a whole. That "single bundle" forced every workflow into one base: a preview suffix would have renamed poc and the shared `ConfigMap`s too, and Kustomize can't drop resources from a base.
+- Since 2026-12-30 there's no root Kustomization. Each workflow renders on its own, and a folder of renders replaces the single file. Don't reintroduce a single bundle to save files or commands.
+
 ## How workflows are wired
 
 - Run Make targets from the repository root. `make render-workflows` builds and lints production factory-v1, a factory-v1 preview, poc and agent-smoke-test. Deploy targets apply the selected renders together with their dependencies.
 - `workflows/factory-v1/` is the base. It includes `../../steps`, which lists the six step templates. Agent steps get recipes and scripts from their step images, built by `docker-bake.hcl`. The frozen poc mounts its own recipes and scripts from ConfigMaps.
 - poc and agent-smoke-test render from their own Kustomizations. poc generates `agent-env-poc` and `agent-git-identity-poc` so it can be deployed or removed independently of factory-v1.
 - A Kustomization can reference another Kustomization directory. It can only read plain files, including replacement and generator inputs, from inside its own directory. Keep the default load restrictor and avoid Kustomize components.
+  - Why: each Kustomization stays readable on its own, and no build needs `--load-restrictor LoadRestrictionsNone` (decision log, 2026-12-29). Components weren't needed so far. If either rule blocks a simple design, raise it.
 
 ## Values and versions
 

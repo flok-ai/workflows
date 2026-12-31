@@ -1,5 +1,38 @@
 # AGENTS.md
 
+## Platform context
+
+flok runs agentic software delivery as Argo Workflows on AKS. This repository holds the workflows and the steps they run.
+
+- A run works one GitHub issue:
+  - **foreman** registers the run.
+  - **planner**, **coder** and **reviewer** run in order, and **coder-fix** follows if the reviewer requests changes.
+  - **run-reporter** reports the outcome as the exit handler.
+- Every step runs in its own pod in the `agents` namespace, with its own ServiceAccount and its own secrets.
+- **platform-services** records runs, steps, transcripts and plans. Each step calls it with its own short-lived ServiceAccount token.
+- **The token broker** gives each step its own GitHub token. The token is scoped to the run's repository (`flok-ai.com/repo`) with only the permissions that step's role needs (the planner's is read-only), and it expires quickly. GitHub is never reached with a personal or long-lived credential.
+- **The Vercel AI Gateway** serves every model call. All agentic steps share one gateway key. The gateway enforces budget caps; runs have already stopped mid-run at the cap.
+- Nothing runs on a developer's machine. The human developer deploys and runs workflows on the cluster; coding agents working on this repository have no cluster access.
+
+## Threat model: size controls to the blast radius
+
+- A leaked gateway key costs at most the remaining gateway budget. A leaked GitHub token is one step's own token: it works for a short time, on one repository, with that step's permissions.
+- Each agent step may run untrusted code in its own pod: installs, tests, builds, scripts its model wrote. It may run checks as often as it needs, even at extra token cost.
+- Don't add containers, init containers, deterministic check steps or other indirection to keep agent-run code away from these secrets. That adds loops and indirection for little gain.
+- Raise a security concern only when the blast radius is large: long-lived or broadly scoped credentials, production data, human identities. State the blast radius when you raise it.
+- Decision: [docs/decision-log.md](docs/decision-log.md), 2026-12-31, #43.
+
+## Design principles
+
+flok is an MVP. Use best practice where it's foundational; elsewhere, prefer what's simple and easy to follow.
+
+- **Simplest design first.** Each added component, step, container or layer of indirection names the concrete problem it solves and what it costs.
+- **Standard pattern first.** Before adding a mechanism, check whether the tool's standard pattern covers it. If the current structure needs a workaround for each new need, propose changing the structure.
+- **Rules are choices, not constraints.** When an existing rule or earlier decision blocks a simple design, name it and ask the human developer whether it still applies. Don't design around it.
+- **Copying is fine.** A frozen or self-contained copy beats shared plumbing that's hard to follow.
+- **Is it worth it?** Ask before working on anything off the critical path.
+- **Plain words.** Define a term before using it, and pick terms from [docs/vocabulary.md](docs/vocabulary.md). Keep the original question in view during long design discussions.
+
 ## TypeScript and JavaScript style
 
 - Always use braces for conditional and loop bodies.
