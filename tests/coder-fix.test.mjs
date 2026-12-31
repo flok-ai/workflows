@@ -70,13 +70,19 @@ test('coder-fix setup picks the last matching bot review across pages', async (t
   const review = 'Review to use\n' + verdict + '\n\n';
   const client = env.client(({ url }) => {
     if (url.pathname === '/graphql') {
-      return Response.json({ data: { repository: { issue: {
-        number: 7,
-        title: 'Fixture',
-        body: 'Fixture body',
-        url: 'https://github.com/example/repo/issues/7',
-        comments: { nodes: [] },
-      } } } });
+      return Response.json({
+        data: {
+          repository: {
+            issue: {
+              number: 7,
+              title: 'Fixture',
+              body: 'Fixture body',
+              url: 'https://github.com/example/repo/issues/7',
+              comments: { nodes: [] },
+            },
+          },
+        },
+      });
     }
     assert.equal(url.pathname, '/repos/example/repo/pulls/42/reviews');
     if (!url.searchParams.has('page')) {
@@ -105,7 +111,9 @@ test('coder-fix setup picks the last matching bot review across pages', async (t
   assert.equal(env.commands.length, 3);
 });
 
-function pullRequest({ branch = 'agent/7-test-fix', state = 'open', crossRepo = false } = {}) {
+function pullRequest({
+  branch = 'agent/7-test-fix', state = 'open', crossRepo = false,
+} = {}) {
   const baseRepo = {
     id: 8,
     full_name: repository,
@@ -121,7 +129,9 @@ function pullRequest({ branch = 'agent/7-test-fix', state = 'open', crossRepo = 
   });
 }
 
-function handoffFixture(t, { branch = 'agent/7-test-fix', commit = fix, ancestor = true } = {}) {
+function handoffFixture(t, {
+  branch = 'agent/7-test-fix', commit = fix, ancestor = true,
+} = {}) {
   const env = fixture(t);
   env.write('reply.md', 'Fixed the findings\n');
   return {
@@ -158,7 +168,11 @@ test('coder-fix pushes the fix before commenting and recording the commit', asyn
   assert.deepEqual(env.commands.map(({ method }) => method), ['GET', 'POST']);
 });
 
-for (const options of [{ branch: 'main' }, { state: 'closed' }, { crossRepo: true }]) {
+for (const options of [
+  { branch: 'main' },
+  { state: 'closed' },
+  { crossRepo: true },
+]) {
   test('coder-fix rejects an unsafe PR target ' + JSON.stringify(options), async (t) => {
     const env = handoffFixture(t);
     await assert.rejects(env.run(() => pullRequest(options)), /Expected an open PR on a non-main branch/);

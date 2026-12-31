@@ -47,7 +47,11 @@ function fixture(t) {
 
   mkdirSync(join(directory, 'scripts'));
   mkdirSync(join(directory, 'repository'));
-  for (const name of ['git', 'gh', 'timeout']) {
+  for (const name of [
+    'git',
+    'gh',
+    'timeout',
+  ]) {
     write(name + '.calls', '');
   }
 
@@ -61,7 +65,11 @@ function fixture(t) {
       .replace(/^phases=.*$/m, 'phases="$TEST_DIR/scripts"')
       .replace(/^post=.*$/m, 'post="$TEST_DIR/post.ts"')
       .replaceAll('/workspace/', '"$TEST_DIR"/');
-    const result = spawnSync('sh', ['-s', '--', ...args], {
+    const result = spawnSync('sh', [
+      '-s',
+      '--',
+      ...args,
+    ], {
       input: script,
       encoding: 'utf8',
       timeout: 5000,
@@ -110,29 +118,39 @@ test('issue snapshots keep the exported comment shape', async (t) => {
     },
   ];
   const client = githubClient('ghs_fixture', async () => Response.json({
-    data: { repository: { issue: {
-      number: 7,
-      title: 'Fixture',
-      body: 'Fixture issue',
-      url: 'https://github.com/example/repo/issues/7',
-      comments: { nodes: [{
-        author: {
-          login: 'someone',
-          id: 'fixture-id',
+    data: {
+      repository: {
+        issue: {
+          number: 7,
+          title: 'Fixture',
+          body: 'Fixture issue',
+          url: 'https://github.com/example/repo/issues/7',
+          comments: {
+            nodes: [
+              {
+                author: {
+                  login: 'someone',
+                  id: 'fixture-id',
+                },
+                body: 'Fixture comment',
+                minimizedReason: null,
+                reactionGroups: reactions,
+              },
+            ],
+          },
         },
-        body: 'Fixture comment',
-        minimizedReason: null,
-        reactionGroups: reactions,
-      }] },
-    } } },
+      },
+    },
   }));
   await writeIssue(client, 'example/repo', '7', join(env.directory, 'issue.json'));
-  assert.deepEqual(JSON.parse(env.read('issue.json')).comments, [{
-    author: { login: 'someone' },
-    body: 'Fixture comment',
-    minimizedReason: '',
-    reactionGroups: [reactions[0]],
-  }]);
+  assert.deepEqual(JSON.parse(env.read('issue.json')).comments, [
+    {
+      author: { login: 'someone' },
+      body: 'Fixture comment',
+      minimizedReason: '',
+      reactionGroups: [reactions[0]],
+    },
+  ]);
 });
 
 test('retries a transport rejection with no HTTP response', async (t) => {
@@ -171,13 +189,19 @@ test('coder setup retries SDK network failures and clears a partial clone', asyn
     if (issueCalls === 2) {
       return Response.json({}, { status: 408 });
     }
-    return Response.json({ data: { repository: { issue: {
-      number: 7,
-      title: 'Fixture',
-      body: 'Fixture body',
-      url: 'https://github.com/example/repo/issues/7',
-      comments: { nodes: [] },
-    } } } });
+    return Response.json({
+      data: {
+        repository: {
+          issue: {
+            number: 7,
+            title: 'Fixture',
+            body: 'Fixture body',
+            url: 'https://github.com/example/repo/issues/7',
+            comments: { nodes: [] },
+          },
+        },
+      },
+    });
   });
   const { delays, wait } = collectDelays();
   await coderSetup(env.directory, 'example/repo', '7', client, {
@@ -193,7 +217,11 @@ test('coder setup retries SDK network failures and clears a partial clone', asyn
   assert.equal(env.calls('gh').length, 2);
 });
 
-for (const status of [404, 422, 429]) {
+for (const status of [
+  404,
+  422,
+  429,
+]) {
   test('a Git command preserves its exit status and logs only HTTP ' + status, (t) => {
     const env = fixture(t);
     env.mock('git', 'printf "%s\\n" "HTTP ' + status + ': timeout ' + privateOutput + '" >&2\nexit 42');

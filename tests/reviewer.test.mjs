@@ -29,7 +29,9 @@ function mockReviewer(t) {
   const read = (name) => readFileSync(join(directory, name), 'utf8');
   const planService = fixturePlanService();
   const calls = [];
-  function client({ liveHead = reviewedCommit, diff = '', status = 200 } = {}) {
+  function client({
+    liveHead = reviewedCommit, diff = '', status = 200,
+  } = {}) {
     return githubClient('ghs_fixture', async (url, init) => {
       const endpoint = new URL(url).pathname;
       const headers = new Headers(init.headers);
@@ -41,13 +43,19 @@ function mockReviewer(t) {
         body: init.body ? JSON.parse(init.body) : undefined,
       });
       if (endpoint === '/graphql') {
-        return Response.json({ data: { repository: { issue: {
-          number: 7,
-          body: 'Fixture body',
-          title: 'Fixture issue',
-          url: 'https://github.com/example/repo/issues/7',
-          comments: { nodes: [] },
-        } } } });
+        return Response.json({
+          data: {
+            repository: {
+              issue: {
+                number: 7,
+                body: 'Fixture body',
+                title: 'Fixture issue',
+                url: 'https://github.com/example/repo/issues/7',
+                comments: { nodes: [] },
+              },
+            },
+          },
+        });
       }
       if (endpoint.endsWith('/pulls/42')) {
         return Response.json({
@@ -129,12 +137,32 @@ test('reviewer setup fails when the pinned diff request fails', async (t) => {
   assert.equal(reviewer.calls.length, 3);
 });
 
-for (const [status, code, message] of [
-  [408, 75, 'GitHub temporarily unavailable'],
-  [422, 1, 'GitHub request returned HTTP 422'],
-  [429, 1, 'GitHub request returned HTTP 429'],
-  [503, 75, 'GitHub temporarily unavailable'],
-]) {
+for (const [
+  status,
+  code,
+  message,
+] of [
+    [
+      408,
+      75,
+      'GitHub temporarily unavailable',
+    ],
+    [
+      422,
+      1,
+      'GitHub request returned HTTP 422',
+    ],
+    [
+      429,
+      1,
+      'GitHub request returned HTTP 429',
+    ],
+    [
+      503,
+      75,
+      'GitHub temporarily unavailable',
+    ],
+  ]) {
   test('reviewer handoff makes one request when GitHub returns ' + status, async (t) => {
     const reviewer = mockReviewer(t);
     reviewer.write('.review-pr.json', JSON.stringify(pr));

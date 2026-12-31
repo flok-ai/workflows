@@ -11,7 +11,9 @@ const transcript = Buffer.from('{"accumulated_usage":{"input_tokens":4,"output_t
 const sasUrl = 'https://example.test/transcript?secret=fake';
 const api = 'http://platform-services.platform.svc.cluster.local/api';
 
-function mockReport(t, { failedExport = false, exported = transcript, summary, branch, assessment, request, startFile }) {
+function mockReport(t, {
+  failedExport = false, exported = transcript, summary, branch, assessment, request, startFile,
+}) {
   let tokenReads = 0;
   const goose = t.mock.method(childProcess, 'execFileSync', (command) => {
     if (command === 'git') {
@@ -96,7 +98,9 @@ for (const [exitCode, timeoutMs] of [[0, 60_000], [143, 4000]]) {
       Response.json({ state: 'uploaded' }),
       Response.json({ stepId: 'step-id' }),
     ];
-    const { goose, fetch, timeout } = mockReport(t, { request: async () => responses.shift() });
+    const {
+      goose, fetch, timeout,
+    } = mockReport(t, { request: async () => responses.shift() });
     await reportStep(startedAt, exitCode);
     assert.equal(goose.mock.calls[0].arguments[2].timeout, timeoutMs);
     assert.deepEqual(timeout.mock.calls.map(({ arguments: args }) => args[0]), Array(4).fill(timeoutMs));
@@ -120,12 +124,33 @@ for (const [exitCode, timeoutMs] of [[0, 60_000], [143, 4000]]) {
       options.headers.Authorization,
     ]);
     assert.deepEqual(calls, [
-      [api + '/artifacts', 'POST', 'Bearer token-1'],
-      [sasUrl, 'PUT', undefined],
-      [api + '/artifacts/artifact', 'PUT', 'Bearer token-2'],
-      [api + '/steps/report', 'POST', 'Bearer token-3'],
+      [
+        api + '/artifacts',
+        'POST',
+        'Bearer token-1',
+      ],
+      [
+        sasUrl,
+        'PUT',
+        undefined,
+      ],
+      [
+        api + '/artifacts/artifact',
+        'PUT',
+        'Bearer token-2',
+      ],
+      [
+        api + '/steps/report',
+        'POST',
+        'Bearer token-3',
+      ],
     ]);
-    const [register, upload, confirm, report] = fetch.mock.calls.map(({ arguments: [, options] }) => options);
+    const [
+      register,
+      upload,
+      confirm,
+      report,
+    ] = fetch.mock.calls.map(({ arguments: [, options] }) => options);
     assert.deepEqual(JSON.parse(register.body), {
       name: 'transcript',
       contentType: 'application/json',
@@ -168,10 +193,7 @@ test('failed export skips upload and sends null usage, accepting a 409', async (
   assert.equal(JSON.parse(options.body).usage, null);
   assert.equal(JSON.parse(options.body).stopSignal, null);
   assert.equal(JSON.parse(options.body).exitCode, 78);
-  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args[0]), [
-    'Transcript export failed',
-    'Step report recorded',
-  ]);
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args[0]), ['Transcript export failed', 'Step report recorded']);
 });
 
 const creditsNotification = {
@@ -185,33 +207,96 @@ const turnLimitError = {
 
 const stopCases = [
   // Minimal transcript fixtures based on the reviewer and planner runs in #45.
-  ['reviewer credits exhaustion', 2, [{ content: [creditsNotification] }], 'credits_exhausted'],
-  ['planner turn limit', 1, [{ content: [turnLimitError] }], 'turn_limit_reached'],
-  ['context limit', 1, [{ content: [{
-    type: 'error',
-    kind: 'contextLengthExceeded',
-  }] }], 'context_exceeded'],
-  ['authentication', 1, [{ content: [{
-    type: 'error',
-    kind: 'authentication',
-  }] }], 'auth_failed'],
-  ['generic error', 1, [{ content: [{
-    type: 'error',
-    kind: 'other',
-    message: "I've reached the maximum number of actions",
-  }] }], null],
-  ['empty conversation', 1, [], null],
-  ['missing conversation', 1, undefined, null],
-  ['signal in an earlier message', 1, [
-    { content: [creditsNotification] },
-    { content: [{ type: 'text' }] },
-  ], null],
-  ['signal after a text block on exit 0', 0, [
-    { content: [{ type: 'text' }, turnLimitError] },
-  ], 'turn_limit_reached'],
+  [
+    'reviewer credits exhaustion',
+    2,
+    [{ content: [creditsNotification] }],
+    'credits_exhausted',
+  ],
+  [
+    'planner turn limit',
+    1,
+    [{ content: [turnLimitError] }],
+    'turn_limit_reached',
+  ],
+  [
+    'context limit',
+    1,
+    [
+      {
+        content: [
+          {
+            type: 'error',
+            kind: 'contextLengthExceeded',
+          },
+        ],
+      },
+    ],
+    'context_exceeded',
+  ],
+  [
+    'authentication',
+    1,
+    [
+      {
+        content: [
+          {
+            type: 'error',
+            kind: 'authentication',
+          },
+        ],
+      },
+    ],
+    'auth_failed',
+  ],
+  [
+    'generic error',
+    1,
+    [
+      {
+        content: [
+          {
+            type: 'error',
+            kind: 'other',
+            message: "I've reached the maximum number of actions",
+          },
+        ],
+      },
+    ],
+    null,
+  ],
+  [
+    'empty conversation',
+    1,
+    [],
+    null,
+  ],
+  [
+    'missing conversation',
+    1,
+    undefined,
+    null,
+  ],
+  [
+    'signal in an earlier message',
+    1,
+    [{ content: [creditsNotification] }, { content: [{ type: 'text' }] }],
+    null,
+  ],
+  [
+    'signal after a text block on exit 0',
+    0,
+    [{ content: [{ type: 'text' }, turnLimitError] }],
+    'turn_limit_reached',
+  ],
 ];
 
-for (const [label, exitCode, conversation, expected] of stopCases) {
+for (const [
+  label,
+  exitCode,
+  conversation,
+  expected,
+] of stopCases) {
   test('reports the stop signal for ' + label, async (t) => {
     const exported = Buffer.from(JSON.stringify({
       conversation,
@@ -258,18 +343,35 @@ test('network failures in upload and report resolve without leaking request deta
   assert.equal(fetch.mock.callCount(), 2);
   assert.equal(fetch.mock.calls[1].arguments[0], api + '/steps/report');
   assert.equal(JSON.parse(fetch.mock.calls[1].arguments[1].body).usage.inputTokens, 4);
-  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args[0]), [
-    'Transcript upload failed',
-    'Step report failed',
-  ]);
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args[0]), ['Transcript upload failed', 'Step report failed']);
 });
 
-for (const [label, summary, expected] of [
-  ['normal summary', 'What happened: implemented the change.\nUnclear or unresolved: none', 'What happened: implemented the change.\nUnclear or unresolved: none'],
-  ['overlong summary', 'x'.repeat(2000), 'x'.repeat(1500)],
-  ['empty summary', ' \n', null],
-  ['missing summary', undefined, null],
-]) {
+for (const [
+  label,
+  summary,
+  expected,
+] of [
+    [
+      'normal summary',
+      'What happened: implemented the change.\nUnclear or unresolved: none',
+      'What happened: implemented the change.\nUnclear or unresolved: none',
+    ],
+    [
+      'overlong summary',
+      'x'.repeat(2000),
+      'x'.repeat(1500),
+    ],
+    [
+      'empty summary',
+      ' \n',
+      null,
+    ],
+    [
+      'missing summary',
+      undefined,
+      null,
+    ],
+  ]) {
   test('reports ' + label + ' even when the agent fails', async (t) => {
     const { fetch } = mockReport(t, {
       failedExport: true,
@@ -284,11 +386,27 @@ for (const [label, summary, expected] of [
   });
 }
 
-for (const [label, branch, expected] of [
-  ['pushed branch', 'agent/53-step-summaries\n', 'agent/53-step-summaries'],
-  ['detached HEAD', '\n', null],
-  ['missing checkout', undefined, null],
-]) {
+for (const [
+  label,
+  branch,
+  expected,
+] of [
+    [
+      'pushed branch',
+      'agent/53-step-summaries\n',
+      'agent/53-step-summaries',
+    ],
+    [
+      'detached HEAD',
+      '\n',
+      null,
+    ],
+    [
+      'missing checkout',
+      undefined,
+      null,
+    ],
+  ]) {
   test('coder reports ' + label + ' after failure before a PR', async (t) => {
     const { fetch, goose } = mockReport(t, {
       failedExport: true,
@@ -296,7 +414,11 @@ for (const [label, branch, expected] of [
       request: async () => new Response(null, { status: 200 }),
     });
     await reportStep(startedAt, 1, 'coder');
-    const [command, args, options] = goose.mock.calls[0].arguments;
+    const [
+      command,
+      args,
+      options,
+    ] = goose.mock.calls[0].arguments;
     assert.equal(command, 'git');
     assert.deepEqual(args, ['branch', '--show-current']);
     assert.equal(options.cwd, '/workspace/repository');
@@ -306,7 +428,11 @@ for (const [label, branch, expected] of [
   });
 }
 
-for (const role of ['planner', 'reviewer', 'coder-fix']) {
+for (const role of [
+  'planner',
+  'reviewer',
+  'coder-fix',
+]) {
   test(role + ' sends its summary without a coder-only branch field', async (t) => {
     const { fetch, goose } = mockReport(t, {
       failedExport: true,
@@ -363,18 +489,82 @@ test('planner sends a valid version 1 assessment and drops unknown fields', asyn
 });
 
 const invalidAssessments = [
-  ['wrong version', { ...validAssessment, version: 2 }, 'version is not 1'],
-  ['non-integer minutes', { ...validAssessment, estimatedMinutes: 12.5 }, 'estimatedMinutes is not an integer from 1 to 100000'],
-  ['string minutes', { ...validAssessment, estimatedMinutes: '30' }, 'estimatedMinutes is not an integer from 1 to 100000'],
-  ['zero minutes', { ...validAssessment, estimatedMinutes: 0 }, 'estimatedMinutes is not an integer from 1 to 100000'],
-  ['too many minutes', { ...validAssessment, estimatedMinutes: 100_001 }, 'estimatedMinutes is not an integer from 1 to 100000'],
-  ['non-string rationale', { ...validAssessment, rationale: 42 }, 'rationale is not a string'],
-  ['unknown kind', { ...validAssessment, kind: 'chore' }, 'kind is not allowed'],
-  ['unknown specification', { ...validAssessment, specification: 'vague' }, 'specification is not allowed'],
-  ['array', [validAssessment], 'not a JSON object'],
+  [
+    'wrong version',
+    {
+      ...validAssessment,
+      version: 2,
+    },
+    'version is not 1',
+  ],
+  [
+    'non-integer minutes',
+    {
+      ...validAssessment,
+      estimatedMinutes: 12.5,
+    },
+    'estimatedMinutes is not an integer from 1 to 100000',
+  ],
+  [
+    'string minutes',
+    {
+      ...validAssessment,
+      estimatedMinutes: '30',
+    },
+    'estimatedMinutes is not an integer from 1 to 100000',
+  ],
+  [
+    'zero minutes',
+    {
+      ...validAssessment,
+      estimatedMinutes: 0,
+    },
+    'estimatedMinutes is not an integer from 1 to 100000',
+  ],
+  [
+    'too many minutes',
+    {
+      ...validAssessment,
+      estimatedMinutes: 100_001,
+    },
+    'estimatedMinutes is not an integer from 1 to 100000',
+  ],
+  [
+    'non-string rationale',
+    {
+      ...validAssessment,
+      rationale: 42,
+    },
+    'rationale is not a string',
+  ],
+  [
+    'unknown kind',
+    {
+      ...validAssessment,
+      kind: 'chore',
+    },
+    'kind is not allowed',
+  ],
+  [
+    'unknown specification',
+    {
+      ...validAssessment,
+      specification: 'vague',
+    },
+    'specification is not allowed',
+  ],
+  [
+    'array',
+    [validAssessment],
+    'not a JSON object',
+  ],
 ];
 
-for (const [label, assessment, reason] of invalidAssessments) {
+for (const [
+  label,
+  assessment,
+  reason,
+] of invalidAssessments) {
   test('planner omits an invalid assessment: ' + label, async (t) => {
     const { fetch, log } = mockAssessment(t, JSON.stringify(assessment));
     await reportStep(startedAt, 0, 'planner');
@@ -401,7 +591,12 @@ test('planner without an assessment file still reports and logs why', async (t) 
   assert.ok(log.mock.calls.some(({ arguments: args }) => args[0] === 'Assessment omitted: file missing or unreadable'));
 });
 
-for (const role of [undefined, 'coder', 'reviewer', 'coder-fix']) {
+for (const role of [
+  undefined,
+  'coder',
+  'reviewer',
+  'coder-fix',
+]) {
   test((role ?? 'unnamed') + ' role never sends an assessment', async (t) => {
     const { fetch, goose } = mockAssessment(t, JSON.stringify(validAssessment));
     await reportStep(startedAt, 0, role);

@@ -1,8 +1,16 @@
-import { defineConfig } from 'eslint/config';
+import {
+  defineConfig,
+  globalIgnores,
+} from 'eslint/config';
 import stylistic from '@stylistic/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 
 export default defineConfig([
+  globalIgnores([
+    'builds/',
+    'tmp/',
+    'tmp-manifests/',
+  ]),
   {
     files: ['scripts/**/*.ts', 'steps/**/*.ts'],
     languageOptions: { parser: tsParser },
@@ -11,7 +19,7 @@ export default defineConfig([
     files: [
       'scripts/**/*.ts',
       'steps/**/*.ts',
-      '*.mjs',
+      '**/*.mjs',
     ],
     plugins: { '@stylistic': stylistic },
     rules: {

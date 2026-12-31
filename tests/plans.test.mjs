@@ -58,7 +58,11 @@ test('uploadPlan registers, uploads the measured bytes, and confirms the artifac
   const env = await fixture(t, registration(), new Response(null, { status: 201 }), Response.json(artifact));
   await writeFile(env.path, plan);
   await flok.uploadPlan(env.service, env.path);
-  const [register, blob, confirm] = env.calls;
+  const [
+    register,
+    blob,
+    confirm,
+  ] = env.calls;
   assert.equal(env.calls.length, 3);
   assert.equal(register.url, serviceUrl + '/api/artifacts');
   assert.equal(register.method, 'POST');
