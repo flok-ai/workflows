@@ -20,4 +20,5 @@ outputs:
 outcome:
   success: Exit code 0 and `plan.md` is non-empty
   exit-codes:
+    78: precondition failed, a task branch already exists
     143: ended by SIGTERM
