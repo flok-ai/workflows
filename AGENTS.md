@@ -19,7 +19,7 @@ flok runs agentic software delivery as Argo Workflows on AKS. This repository ho
 - A leaked gateway key costs at most the remaining gateway budget. A leaked GitHub token is one step's own token: it works for a short time, on one repository, with that step's permissions.
 - Each agent step may run untrusted code in its own pod: installs, tests, builds, scripts its model wrote. It may run checks as often as it needs, even at extra token cost.
 - Don't add containers, init containers, deterministic check steps or other indirection to keep agent-run code away from these secrets. That adds loops and indirection for little gain.
-- Raise a security concern only when the blast radius is large: long-lived or broadly scoped credentials, production data, human identities. State the blast radius when you raise it.
+- Raise a security concern only when a run can reach more than the above, for example broadly scoped credentials, production data or human identities. State the blast radius when you raise it. The gateway key is long-lived but budget-capped, and that is accepted. The GPG key is only used for signing Git commits and tags. It is not used as a credential. More: [flok principles](https://github.com/flok-ai/flok/blob/main/architecture/00-principles.md).
 - Decision: [docs/decision-log.md](docs/decision-log.md), 2026-12-31, #43.
 
 ## Design principles
