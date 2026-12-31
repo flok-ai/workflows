@@ -36,6 +36,8 @@ flok is an MVP. Use best practice where it's foundational; elsewhere, prefer wha
 ## TypeScript and JavaScript style
 
 - Always use braces for conditional and loop bodies.
+- Align the `=` in a run of three or more consecutive single-line `const` declarations. Don't normalise the extra spaces; no lint rule enforces or forbids them.
+- Prefer small, descriptively named helpers and named constants (including regexes) over inline expressions, even when the code gets longer.
 - Put properties on separate lines in multi-property objects and types; expand longer arrays for review. Preserve short, simple lists.
 - Error classes, log messages and exit codes: [docs/error-naming.md](docs/error-naming.md).
 - `npm run lint` also checks YAML syntax in every `.yaml`/`.yml` file, including step `contract.yaml` files. A plain value cannot start with a backtick, `@` or other YAML indicators; quote it or use `>-`.

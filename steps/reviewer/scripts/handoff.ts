@@ -56,11 +56,11 @@ export async function reviewerHandoff(
   repository: string,
   client: ReturnType<typeof githubClient>,
 ) {
-  const verdict = await readVerdict(workspace);
-  const pr = await readPullRequest(workspace);
-  const reviewText = await readFileWithoutTrailingNewlines(join(workspace, 'review.md'));
-  const body = createReviewBody(verdict, pr.headRefOid, reviewText);
-  const repo = repositoryParts(repository);
+  const verdict     = await readVerdict(workspace);
+  const pr          = await readPullRequest(workspace);
+  const reviewText  = await readFileWithoutTrailingNewlines(join(workspace, 'review.md'));
+  const body        = createReviewBody(verdict, pr.headRefOid, reviewText);
+  const repo        = repositoryParts(repository);
 
   // Retry connection failures before GitHub could receive the review.
   await client.createReview({
