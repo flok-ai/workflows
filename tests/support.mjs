@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import timers from 'node:timers/promises';
 
 export const platformUrl = 'http://platform-services.platform.svc.cluster.local/api';
 
@@ -38,4 +39,40 @@ export function captureLog(t) {
     t.mock.method(console, method, (line) => lines.push(line));
   }
   return lines;
+}
+
+// Replaces fetch, for platform-services, storage and GitHub alike. reply receives each
+// request and returns its Response. Returns the requests sent, in order.
+export function mockFetch(t, reply) {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    const request = {
+      method: options.method ?? 'GET',
+      url: String(url),
+      headers: options.headers ?? {},
+      body: options.body,
+    };
+    requests.push(request);
+    return reply(request);
+  });
+  return requests;
+}
+
+// Makes retry pauses instant and records their lengths in seconds.
+export function mockSleep(t) {
+  const pauses = [];
+  t.mock.method(timers, 'setTimeout', async (milliseconds) => {
+    pauses.push(milliseconds / 1000);
+  });
+  syncBuiltinESMExports();
+  return pauses;
+}
+
+// The method, URL and parsed body of each request, to compare in full.
+export function sent(requests) {
+  return requests.map(({ method, url, body }) => ({
+    method,
+    url,
+    ...(body ? { body: JSON.parse(body) } : {}),
+  }));
 }

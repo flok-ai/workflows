@@ -1,193 +1,142 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { handoff } from '../steps/reviewer/scripts/handoff.ts';
+import { setup } from '../steps/reviewer/scripts/setup.ts';
+import { createGitHub } from '../steps/shared/github.ts';
+import { runPhase } from '../steps/shared/phase.ts';
+import { api, issueReply, planReply, planText, repository } from './github-fixtures.mjs';
+import { captureLog, mockFetch, mockPlatformToken, mockSleep, sent, workspace } from './support.mjs';
 
-const repository = 'example/repo';
-const prUrl = 'https://github.com/example/repo/pull/42';
 const baseCommit = 'a'.repeat(40);
 const reviewedCommit = 'b'.repeat(40);
-const newerCommit = 'c'.repeat(40);
-const pr = {
+const captured = {
   number: 42,
   baseRefOid: baseCommit,
   headRefOid: reviewedCommit,
 };
+const compareUrl = `${api}/compare/${baseCommit}...${reviewedCommit}`;
+const github = () => createGitHub({ auth: 'step-token' });
 
-function mockReviewer(t) {
-  const directory = mkdtempSync(join(tmpdir(), 'reviewer-test-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-
-  const write = (name, contents, options) => writeFileSync(join(directory, name), contents, options);
-  const read = (name) => readFileSync(join(directory, name), 'utf8');
-  mkdirSync(join(directory, 'shared'));
-  write('shared/plan.ts', '');
-  write('github-retry.sh', readFileSync(new URL('../steps/shared/github-retry.sh', import.meta.url)));
-
-  write('gh', `#!/usr/bin/env node
-const { appendFileSync } = require('node:fs');
-const { parseArgs } = require('node:util');
-const { positionals, values } = parseArgs({
-  allowPositionals: true,
-  options: {
-    repo: { type: 'string' },
-    json: { type: 'string' },
-    header: { type: 'string', short: 'H', multiple: true },
-    method: { type: 'string', short: 'X' },
-    'raw-field': { type: 'string', short: 'f', multiple: true },
-    silent: { type: 'boolean' },
-  },
-});
-const [, action, resource] = positionals;
-const command = positionals[0] === 'api' ? 'api' : positionals.slice(0, 2).join(' ');
-const { GH_CALLS, LIVE_PR, DIFF, API_STATUS } = process.env;
-
-function record(request) {
-  appendFileSync(GH_CALLS, JSON.stringify(request) + '\\n');
-}
-
-switch (command) {
-  case 'issue view':
-    console.log('{"number":7}');
-    break;
-  case 'pr view': {
-    const pr = JSON.parse(LIVE_PR);
-    record({ prUrl: resource });
-    console.log(JSON.stringify(Object.fromEntries(
-      values.json.split(',').map((field) => [field, pr[field]]),
-    )));
-    break;
-  }
-  case 'api': {
-    const fields = Object.fromEntries((values['raw-field'] ?? []).map((field) => {
-      const equals = field.indexOf('=');
-      return [field.slice(0, equals), field.slice(equals + 1)];
-    }));
-    const method = values.method ?? (Object.keys(fields).length ? 'POST' : 'GET');
-    const accept = values.header?.find((header) => header.toLowerCase().startsWith('accept:'));
-    record({
-      method,
-      endpoint: action,
-      accept: accept?.slice('accept:'.length).trim(),
-      fields,
-    });
-    if (method === 'GET') {
-      process.stdout.write(DIFF);
+function setUpSetup(t, diffReply) {
+  mockPlatformToken(t);
+  const log = captureLog(t);
+  mockSleep(t);
+  const requests = mockFetch(t, (request) => {
+    if (request.url === api + '/pulls/42') {
+      return Response.json({
+        number: 42,
+        base: { sha: baseCommit },
+        head: { sha: reviewedCommit },
+      });
     }
-    process.exitCode = Number(API_STATUS);
-    break;
-  }
-  default:
-    throw new Error('Unexpected gh command: ' + positionals.join(' '));
-}
-`, { mode: 0o700 });
-
-  function run(phase, { liveHead = reviewedCommit, diff = '', apiStatus = 0 } = {}) {
-    write('gh-calls.jsonl', '');
-    const script = readFileSync(new URL(`../steps/reviewer/scripts/${phase}.sh`, import.meta.url), 'utf8')
-      // Map the container paths to the fixture and run the actual phase script.
-      .replaceAll('/workspace/', '"$REVIEWER_TEST_DIR"/')
-      .replaceAll('/opt/flok/', '"$REVIEWER_TEST_DIR"/');
-    const result = spawnSync('sh', ['-s'], {
-      input: script,
-      encoding: 'utf8',
-      env: {
-        PATH: directory + delimiter + process.env.PATH,
-        REVIEWER_TEST_DIR: directory,
-        TASK_REPOSITORY: repository,
-        TASK_ISSUE: '7',
-        TASK_PR_URL: prUrl,
-        GH_CALLS: join(directory, 'gh-calls.jsonl'),
-        LIVE_PR: JSON.stringify({
-          ...pr,
-          headRefOid: liveHead,
-        }),
-        DIFF: diff,
-        API_STATUS: String(apiStatus),
-      },
-    });
-    assert.ifError(result.error);
-    return {
-      status: result.status,
-      stderr: result.stderr,
-      calls: read('gh-calls.jsonl').split('\n').filter(Boolean).map((line) => JSON.parse(line)),
-    };
-  }
-
+    if (request.url === compareUrl) {
+      return diffReply();
+    }
+    return planReply(request) ?? issueReply(request);
+  });
+  const work = workspace(t);
+  const run = () => runPhase(() => setup({
+    workspace: work.directory,
+    repository,
+    issue: 7,
+    pullRequest: 42,
+    github: github(),
+  }));
   return {
-    read,
-    write,
+    log,
+    requests,
+    run,
+    work,
+  };
+}
+
+const diffResponse = (diff) => new Response(diff, {
+  headers: { 'content-type': 'application/vnd.github.diff; charset=utf-8' },
+});
+
+for (const diff of ['diff --git a/example b/example\n', '']) {
+  test(`reviewer setup writes its inputs with a SHA-pinned ${diff ? 'diff' : 'empty diff'}`, async (t) => {
+    const reviewer = setUpSetup(t, () => diffResponse(diff));
+
+    assert.equal(await reviewer.run(), 0, reviewer.log.join('\n'));
+    assert.equal(reviewer.work.read('plan.md'), planText);
+    assert.equal(JSON.parse(reviewer.work.read('issue.json')).number, 7);
+    assert.deepEqual(JSON.parse(reviewer.work.read('.review-pr.json')), captured);
+    assert.equal(reviewer.work.read('pr.diff'), diff);
+    const compare = reviewer.requests.at(-1);
+    assert.equal(compare.url, compareUrl);
+    assert.equal(compare.headers.accept, 'application/vnd.github.v3.diff');
+  });
+}
+
+test('reviewer setup fails when the pinned diff request fails', async (t) => {
+  const reviewer = setUpSetup(t, () => new Response('private', { status: 406 }));
+
+  assert.equal(await reviewer.run(), 1);
+  assert.equal(reviewer.log.at(-1), 'GitHub request returned HTTP 406');
+});
+
+function setUpHandoff(t, {
+  verdict = 'approve',
+  review = 'Verdict: approve\n',
+  status = 200,
+} = {}) {
+  const log = captureLog(t);
+  const pauses = mockSleep(t);
+  const requests = mockFetch(t, () => Response.json({}, { status }));
+  const work = workspace(t, {
+    '.review-pr.json': JSON.stringify(captured),
+    '.review-verdict': verdict,
+    'review.md': review,
+  });
+  const run = () => runPhase(() => handoff({
+    workspace: work.directory,
+    repository,
+    github: github(),
+  }));
+  return {
+    log,
+    pauses,
+    requests,
     run,
   };
 }
 
-for (const diff of ['diff --git a/example b/example\n', '']) {
-  test(`reviewer setup fetches a SHA-pinned ${diff ? 'diff' : 'empty diff'}`, (t) => {
-    const reviewer = mockReviewer(t);
-    const { status, stderr, calls } = reviewer.run('setup', { diff });
-
-    assert.equal(status, 0, stderr);
-    assert.deepEqual(JSON.parse(reviewer.read('.review-pr.json')), pr);
-    assert.equal(reviewer.read('pr.diff'), diff);
-    assert.deepEqual(calls, [
-      { prUrl },
-      {
-        method: 'GET',
-        endpoint: `repos/${repository}/compare/${baseCommit}...${reviewedCommit}`,
-        accept: 'application/vnd.github.diff',
-        fields: {},
-      },
-    ]);
-  });
-}
-
 for (const [verdict, label] of [['approve', 'Approve'], ['changes_requested', 'Changes requested']]) {
-  test(`reviewer posts ${verdict} against the captured head after a push`, (t) => {
-    const reviewer = mockReviewer(t);
-    const setup = reviewer.run('setup');
-    assert.equal(setup.status, 0, setup.stderr);
+  test(`reviewer posts ${verdict} against the captured head`, async (t) => {
     const review = `## Summary\n\nReviewed changes.\n\nVerdict: ${verdict}`;
-    reviewer.write('review.md', review + '\n');
-    reviewer.write('.review-verdict', verdict);
+    const reviewer = setUpHandoff(t, {
+      verdict: verdict + '\n',
+      review: review + '\n\n',
+    });
 
-    const { status, stderr, calls } = reviewer.run('handoff', { liveHead: newerCommit });
-
-    assert.equal(status, 0, stderr);
-    assert.deepEqual(calls, [{
+    assert.equal(await reviewer.run(), 0, reviewer.log.join('\n'));
+    assert.deepEqual(sent(reviewer.requests), [{
       method: 'POST',
-      endpoint: `repos/${repository}/pulls/${pr.number}/reviews`,
-      fields: {
-        event: 'COMMENT',
+      url: api + '/pulls/42/reviews',
+      body: {
         commit_id: reviewedCommit,
+        event: 'COMMENT',
         body: `## Verdict\n\n${label}, reviewed at ${reviewedCommit}\n\n${review}`,
       },
     }]);
-    assert.equal(reviewer.read('review.md'), review + '\n');
   });
 }
 
-test('reviewer setup fails when the pinned diff request fails', (t) => {
-  const reviewer = mockReviewer(t);
-  assert.equal(reviewer.run('setup', { apiStatus: 22 }).status, 22);
-});
+for (const [status, exitCode] of [[422, 1], [502, 75]]) {
+  test(`reviewer posts once when GitHub answers ${status}`, async (t) => {
+    const reviewer = setUpHandoff(t, { status });
 
-test('reviewer handoff fails when GitHub rejects the review', (t) => {
-  const reviewer = mockReviewer(t);
-  reviewer.write('.review-pr.json', JSON.stringify(pr));
-  reviewer.write('review.md', 'Verdict: approve\n');
-  reviewer.write('.review-verdict', 'approve');
-  assert.equal(reviewer.run('handoff', { apiStatus: 22 }).status, 22);
-});
+    assert.equal(await reviewer.run(), exitCode);
+    assert.equal(reviewer.requests.length, 1);
+    assert.deepEqual(reviewer.pauses, []);
+  });
+}
 
-test('reviewer handoff rejects an unknown verdict without posting', (t) => {
-  const reviewer = mockReviewer(t);
-  reviewer.write('.review-pr.json', JSON.stringify(pr));
-  reviewer.write('review.md', 'Verdict: unknown\n');
-  reviewer.write('.review-verdict', 'unknown');
-  const { status, stderr, calls } = reviewer.run('handoff');
-  assert.equal(status, 1);
-  assert.match(stderr, /Invalid review verdict/);
-  assert.deepEqual(calls, []);
+test('reviewer handoff rejects an unknown verdict without posting', async (t) => {
+  const reviewer = setUpHandoff(t, { verdict: 'unknown' });
+
+  assert.equal(await reviewer.run(), 1);
+  assert.deepEqual(reviewer.log, ['Invalid review verdict']);
+  assert.deepEqual(reviewer.requests, []);
 });

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { handoff } from '../steps/planner/scripts/handoff.ts';
 import { runPhase } from '../steps/shared/phase.ts';
 import { downloadPlan } from '../steps/shared/plan.ts';
-import { captureLog, mockPlatformToken, platformUrl, workspace } from './support.mjs';
+import { captureLog, mockFetch, mockPlatformToken, platformUrl, workspace } from './support.mjs';
 
 const text = '# Plan\n\nDo it.\n';
 const sha256 = createHash('sha256').update(text).digest('hex');
@@ -19,26 +19,11 @@ const plan = {
   sha256,
 };
 
-// Answers each request with the next response and records what was sent.
-function mockFetch(t, responses) {
-  const requests = [];
-  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
-    requests.push({
-      method: options.method ?? 'GET',
-      url: String(url),
-      headers: options.headers ?? {},
-      body: options.body,
-    });
-    return responses.shift();
-  });
-  return requests;
-}
-
 function setUp(t, responses, files) {
   mockPlatformToken(t);
   return {
     log: captureLog(t),
-    requests: mockFetch(t, responses),
+    requests: mockFetch(t, () => responses.shift()),
     work: workspace(t, files),
   };
 }

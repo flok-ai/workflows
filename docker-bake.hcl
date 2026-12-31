@@ -40,10 +40,14 @@ group "default" {
 target "_agent-step" {
   args = {
     AGENT_BASE_IMAGE = AGENT_BASE_IMAGE
+    # Installs the runtime npm dependencies in a build stage.
+    NODE_IMAGE = NODE_IMAGE
   }
-  # Each image sees its own folder plus steps/shared, read through COPY --from=shared.
+  # Each image sees its own folder plus steps/shared, read through COPY --from=shared,
+  # and the root package.json and lockfile, read through COPY --from=root.
   contexts = {
     shared = "steps/shared"
+    root   = "."
   }
   platforms = [PLATFORM]
   # The base image carries Goose's own labels (title, version, created, …).

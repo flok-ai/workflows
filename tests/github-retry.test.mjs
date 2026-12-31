@@ -142,29 +142,6 @@ test('planner init records an exhausted GitHub failure and run reports 75 withou
   assert.equal(run.stderr, env.read('.setup-reason'));
 });
 
-test('review handoff posts once and the entrypoint reports an ambiguous timeout as 75', (t) => {
-  const env = fixture(t);
-  env.mock('gh', `printf '%s\\n' 'i/o timeout: ${privateOutput}' >&2
-    exit 1`);
-  env.write('.review-pr.json', JSON.stringify({
-    number: 42,
-    headRefOid: taskHead,
-  }));
-  env.write('.review-verdict', 'approve\n');
-  env.write('review.md', 'Verdict: approve\n');
-  env.write('step/scripts/work.sh', 'exit 0\n');
-  env.write('step/scripts/handoff.sh', env.script('reviewer/scripts/handoff.sh'));
-  env.write('step/scripts/post.sh', 'printf "Post received %s\\n" "$1"\n');
-
-  const result = env.run(env.script('shared/entrypoint.sh'), 'run');
-  assert.equal(result.status, 75, result.stderr);
-  assert.equal(result.stdout, 'Post received 75\n');
-  assert.equal(result.stderr, 'GitHub temporarily unavailable\n');
-  assert.equal(env.calls('gh').length, 1);
-  assert.match(env.calls('gh')[0], /^api --silent --method POST /);
-  assert.deepEqual(env.calls('sleep'), []);
-});
-
 test('a command that exceeds its allotted time is treated as transient', (t) => {
   const env = fixture(t);
   env.mock('gh', 'exec tail -f /dev/null\n');
