@@ -99,7 +99,7 @@ Good and bad:
 
 - Reasons go to stderr as one sentence, same style as above, for example `No task commits to push` (`steps/coder/scripts/handoff.sh`).
 - Planner setup uses a `fail <code> <reason>` helper (`steps/planner/scripts/setup.sh`). It writes the reason to stderr and to `/workspace/.setup-reason`, which `steps/shared/entrypoint.sh` prints in the main container's log.
-- Factory-v1 GitHub calls log fixed messages for retries and failures. The helper inspects stderr privately and forwards stdout only after a successful call.
+- Factory-v1 GitHub calls log fixed retry and failure messages. They include the numeric HTTP status for permanent client errors. The helper inspects stderr privately and forwards stdout only after a successful call.
 - Exit codes: see [Exit codes](#exit-codes).
 
 ## Exit codes

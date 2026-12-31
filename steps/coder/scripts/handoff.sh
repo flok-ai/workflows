@@ -35,7 +35,7 @@ fi
 
 push_task_branch() {
   # An empty lease prevents overwriting a branch created after the precheck.
-  if github_attempt git push --force-with-lease="$task_ref:" -u origin "$task_ref" > /dev/null; then
+  if push_error=$(github_attempt git push --force-with-lease="$task_ref:" -u origin "$task_ref" 2>&1 > /dev/null); then
     return 0
   else
     push_status=$?
@@ -50,6 +50,9 @@ push_task_branch() {
     else
       return "$?"
     fi
+  fi
+  if [ -n "$push_error" ]; then
+    printf '%s\n' "$push_error" >&2
   fi
   return "$push_status"
 }

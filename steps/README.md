@@ -89,18 +89,26 @@ A step ships only the phases it needs. `<step>-entrypoint run` runs them in orde
 
 ### GitHub calls
 
-Setup and handoff retry safe GitHub calls up to three times, with 2 and 5 second pauses. Each attempt has a 15 second timeout, or 30 seconds for a clone, with up to 1 second to force termination. Review and comment posts get one attempt. A transient failure that the step cannot recover from exits with 75 and is reported by `post`.
+Setup and handoff retry safe GitHub calls after HTTP 408, HTTP 5xx, or a transport failure. HTTP 429 fails on the first attempt because the short backoff does not honor GitHub's rate-limit reset. Other HTTP 4xx responses also fail on the first attempt. Permanent client errors log the numeric HTTP status.
 
-The configured timeouts and pauses give these upper bounds for GitHub calls, including coder's recovery lookups.
+| Call | Timeout per attempt | Maximum attempts | Environment override |
+| --- | --- | --- | --- |
+| GitHub CLI API operations | 15 s | 3 | `GITHUB_ATTEMPT_TIMEOUT` |
+| Git push, remote lookup and PR checkout | 60 s | 3 | `GITHUB_GIT_TIMEOUT` |
+| Clone | 180 s | 2 | `GITHUB_CLONE_TIMEOUT` |
+
+Retries wait 2 seconds and then 5 seconds where a third attempt is allowed. Each attempt allows 1 additional second to force termination. Review and comment posts get one attempt. An unrecovered transient failure exits with 75 and is reported by `post`.
+
+The default timeouts and pauses give these upper bounds for GitHub calls, including coder's recovery lookups.
 
 | Step | GitHub calls | Pod deadline |
 | --- | --- | --- |
-| Planner | 210 s | 300 s |
+| Planner | 474 s | 600 s |
 | Reviewer | 181 s | 300 s |
-| Coder | 384 s | 540 s |
-| Coder-fix | 391 s | 540 s |
+| Coder | 1,008 s | 1,200 s |
+| Coder-fix | 925 s | 1,080 s |
 
-The pod deadline also covers model work and platform-services calls.
+The pod deadlines also cover model work and platform-services calls. The factory-v1 workflow deadline is 3,600 seconds and covers the sequential pods, including foreman and run reporting. Recalculate both budgets before increasing any timeout override.
 
 ### Step contracts
 

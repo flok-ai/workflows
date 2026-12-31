@@ -79,7 +79,7 @@ test('coder setup retries transient lookups and clears a partial clone before re
       attempt=$(wc -l < "$TEST_DIR/gh.calls")
       case "$attempt" in
         1) printf '%s\\n' 'HTTP 504: ${privateOutput}' >&2 ;;
-        2) printf '%s\\n' 'dial tcp: lookup api.github.com: no such host' >&2 ;;
+        2) printf '%s\\n' 'HTTP 408: Request Timeout' >&2 ;;
         3) printf '%s\\n' '{"number":7}'; exit 0 ;;
       esac
       printf '%s\\n' '${privateOutput}'
@@ -103,19 +103,21 @@ test('coder setup retries transient lookups and clears a partial clone before re
   assert.equal(env.calls('gh').filter((call) => call.startsWith('repo clone ')).length, 2);
 });
 
-test('coder setup preserves a permanent GitHub error without retrying', (t) => {
-  const env = fixture(t);
-  env.mock('gh', `printf '%s\\n' 'HTTP 404: timeout ${privateOutput}' >&2
-    printf '%s\\n' '${privateOutput}'
-    exit 42`);
+for (const status of [404, 422, 429]) {
+  test(`coder setup logs only the HTTP status for a permanent HTTP ${status} error`, (t) => {
+    const env = fixture(t);
+    env.mock('gh', `printf '%s\\n' 'HTTP ${status}: timeout ${privateOutput}' >&2
+      printf '%s\\n' '${privateOutput}'
+      exit 42`);
 
-  const result = env.run(env.script('coder/scripts/setup.sh'));
-  assert.equal(result.status, 42, result.stderr);
-  assert.equal(result.stderr, 'GitHub request failed\n');
-  assert.equal(env.calls('gh').length, 1);
-  assert.deepEqual(env.calls('sleep'), []);
-  assert.equal(env.read('issue.json'), '');
-});
+    const result = env.run(env.script('coder/scripts/setup.sh'));
+    assert.equal(result.status, 42, result.stderr);
+    assert.equal(result.stderr, `GitHub request returned HTTP ${status}\n`);
+    assert.equal(env.calls('gh').length, 1);
+    assert.deepEqual(env.calls('sleep'), []);
+    assert.equal(env.read('issue.json'), '');
+  });
+}
 
 test('planner init records an exhausted GitHub failure and run reports 75 without work', (t) => {
   const env = fixture(t);
@@ -170,6 +172,63 @@ test('a command that exceeds its allotted time is treated as transient', (t) => 
   assert.equal(result.status, 75, result.stderr);
   assert.equal(result.stderr, 'GitHub temporarily unavailable\n');
   assert.equal(env.calls('gh').length, 1);
+});
+
+for (const status of [124, 137]) {
+  test(`a command that exits with ${status} retains its status`, (t) => {
+    const env = fixture(t);
+    env.mock('gh', `printf '%s\\n' "timeout: sending signal TERM to command 'gh'" >&2
+      exit ${status}`);
+
+    const result = env.run('. "$TEST_DIR"/github-retry.sh\ngithub_retry gh api');
+    assert.equal(result.status, status, result.stderr);
+    assert.equal(result.stderr, 'GitHub request failed\n');
+    assert.equal(env.calls('gh').length, 1);
+    assert.deepEqual(env.calls('sleep'), []);
+  });
+}
+
+test('a command that ignores TERM is still classified as timed out', (t) => {
+  const env = fixture(t);
+  env.mock('gh', 'trap "" TERM\nexec tail -f /dev/null\n');
+
+  const result = env.run('. "$TEST_DIR"/github-retry.sh\nGITHUB_ATTEMPT_TIMEOUT=0.1s github_once gh api');
+  assert.equal(result.status, 75, result.stderr);
+  assert.equal(result.stderr, 'GitHub temporarily unavailable\n');
+  assert.equal(env.calls('gh').length, 1);
+});
+
+test('Git commands and clones get longer timeouts, including a separate clone override', (t) => {
+  const env = fixture(t);
+  env.mock('timeout', 'exit 1\n');
+
+  env.run(`. "$TEST_DIR"/github-retry.sh
+    github_once gh pr view
+    github_once git ls-remote
+    github_once git push
+    github_once gh pr checkout
+    github_clone example/repo "$TEST_DIR"/repository
+    GITHUB_ATTEMPT_TIMEOUT=5s GITHUB_CLONE_TIMEOUT=45s github_clone example/repo "$TEST_DIR"/repository`);
+
+  assert.deepEqual(env.calls('timeout').map((call) => call.split(' ')[2]), [
+    '15s',
+    '60s',
+    '60s',
+    '60s',
+    '180s',
+    '45s',
+  ]);
+});
+
+test('clone stops after two transient failures', (t) => {
+  const env = fixture(t);
+  env.mock('gh', `printf '%s\\n' 'HTTP 503: ${privateOutput}' >&2
+    exit 1`);
+
+  const result = env.run('. "$TEST_DIR"/github-retry.sh\ngithub_clone example/repo "$TEST_DIR"/repository');
+  assert.equal(result.status, 75, result.stderr);
+  assert.equal(env.calls('gh').length, 2);
+  assert.deepEqual(env.calls('sleep'), ['2']);
 });
 
 function mockCoder(t, remoteHead) {
