@@ -23,6 +23,7 @@ function mockReviewer(t) {
   const write = (name, contents, options) => writeFileSync(join(directory, name), contents, options);
   const read = (name) => readFileSync(join(directory, name), 'utf8');
   write('download-plan.sh', 'exit 0\n');
+  write('github-retry.sh', readFileSync(new URL('../steps/shared/github-retry.sh', import.meta.url)));
 
   write('gh', `#!/usr/bin/env node
 const { appendFileSync } = require('node:fs');

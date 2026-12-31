@@ -1,7 +1,10 @@
 #!/bin/sh
 set -eu
 
+# shellcheck source=/dev/null
+. /opt/flok/github-retry.sh
+
 sh /opt/flok/download-plan.sh
-gh issue view "$TASK_ISSUE" --repo "$TASK_REPOSITORY" \
+github_retry gh issue view "$TASK_ISSUE" --repo "$TASK_REPOSITORY" \
   --json number,title,body,comments,url > /workspace/issue.json
-gh repo clone "$TASK_REPOSITORY" /workspace/repository -- --branch main
+github_clone "$TASK_REPOSITORY" /workspace/repository -- --branch main
