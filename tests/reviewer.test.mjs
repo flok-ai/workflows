@@ -26,42 +26,59 @@ function mockReviewer(t) {
 
   write('gh', `#!/usr/bin/env node
 const { appendFileSync } = require('node:fs');
-const args = process.argv.slice(2);
+const { parseArgs } = require('node:util');
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    repo: { type: 'string' },
+    json: { type: 'string' },
+    header: { type: 'string', short: 'H', multiple: true },
+    method: { type: 'string', short: 'X' },
+    'raw-field': { type: 'string', short: 'f', multiple: true },
+    silent: { type: 'boolean' },
+  },
+});
+const [, action, resource] = positionals;
+const command = positionals[0] === 'api' ? 'api' : positionals.slice(0, 2).join(' ');
 const { GH_CALLS, LIVE_PR, DIFF, API_STATUS } = process.env;
-appendFileSync(GH_CALLS, JSON.stringify(args) + '\\n');
 
-switch (args.slice(0, 2).join(' ')) {
+function record(request) {
+  appendFileSync(GH_CALLS, JSON.stringify(request) + '\\n');
+}
+
+switch (command) {
   case 'issue view':
     console.log('{"number":7}');
     break;
-  case 'pr view':
-    console.log(LIVE_PR);
+  case 'pr view': {
+    const pr = JSON.parse(LIVE_PR);
+    record({ prUrl: resource });
+    console.log(JSON.stringify(Object.fromEntries(
+      values.json.split(',').map((field) => [field, pr[field]]),
+    )));
     break;
-  case 'api -H':
-    process.stdout.write(DIFF);
+  }
+  case 'api': {
+    const fields = Object.fromEntries((values['raw-field'] ?? []).map((field) => {
+      const equals = field.indexOf('=');
+      return [field.slice(0, equals), field.slice(equals + 1)];
+    }));
+    const method = values.method ?? (Object.keys(fields).length ? 'POST' : 'GET');
+    const accept = values.header?.find((header) => header.toLowerCase().startsWith('accept:'));
+    record({
+      method,
+      endpoint: action,
+      accept: accept?.slice('accept:'.length).trim(),
+      fields,
+    });
+    if (method === 'GET') {
+      process.stdout.write(DIFF);
+    }
     process.exitCode = Number(API_STATUS);
     break;
-  case 'api --silent':
-    process.exitCode = Number(API_STATUS);
-    break;
+  }
   default:
-    throw new Error('Unexpected gh command: ' + args.join(' '));
-}
-`, { mode: 0o700 });
-
-  write('jq', `#!/usr/bin/env node
-const { readFileSync } = require('node:fs');
-const [flag, query, path] = process.argv.slice(2);
-if (flag !== '-er') {
-  throw new Error('Unexpected jq flags: ' + flag);
-}
-const pr = JSON.parse(readFileSync(path, 'utf8'));
-if (query === '.baseRefOid + "..." + .headRefOid') {
-  console.log(pr.baseRefOid + '...' + pr.headRefOid);
-} else if (query === '.number' || query === '.headRefOid') {
-  console.log(pr[query.slice(1)]);
-} else {
-  throw new Error('Unexpected jq filter: ' + query);
+    throw new Error('Unexpected gh command: ' + positionals.join(' '));
 }
 `, { mode: 0o700 });
 
@@ -113,28 +130,13 @@ for (const diff of ['diff --git a/example b/example\n', '']) {
     assert.deepEqual(JSON.parse(reviewer.read('.review-pr.json')), pr);
     assert.equal(reviewer.read('pr.diff'), diff);
     assert.deepEqual(calls, [
-      [
-        'issue',
-        'view',
-        '7',
-        '--repo',
-        repository,
-        '--json',
-        'number,title,body,comments,url',
-      ],
-      [
-        'pr',
-        'view',
-        prUrl,
-        '--json',
-        'number,baseRefOid,headRefOid',
-      ],
-      [
-        'api',
-        '-H',
-        'Accept: application/vnd.github.diff',
-        `repos/${repository}/compare/${baseCommit}...${reviewedCommit}`,
-      ],
+      { prUrl },
+      {
+        method: 'GET',
+        endpoint: `repos/${repository}/compare/${baseCommit}...${reviewedCommit}`,
+        accept: 'application/vnd.github.diff',
+        fields: {},
+      },
     ]);
   });
 }
@@ -151,19 +153,15 @@ for (const [verdict, label] of [['approve', 'Approve'], ['changes_requested', 'C
     const { status, stderr, calls } = reviewer.run('handoff', { liveHead: newerCommit });
 
     assert.equal(status, 0, stderr);
-    assert.deepEqual(calls, [[
-      'api',
-      '--silent',
-      '--method',
-      'POST',
-      `repos/${repository}/pulls/${pr.number}/reviews`,
-      '-f',
-      'event=COMMENT',
-      '-f',
-      `commit_id=${reviewedCommit}`,
-      '-f',
-      `body=## Verdict\n\n${label}, reviewed at ${reviewedCommit}\n\n${review}`,
-    ]]);
+    assert.deepEqual(calls, [{
+      method: 'POST',
+      endpoint: `repos/${repository}/pulls/${pr.number}/reviews`,
+      fields: {
+        event: 'COMMENT',
+        commit_id: reviewedCommit,
+        body: `## Verdict\n\n${label}, reviewed at ${reviewedCommit}\n\n${review}`,
+      },
+    }]);
     assert.equal(reviewer.read('review.md'), review + '\n');
   });
 }
