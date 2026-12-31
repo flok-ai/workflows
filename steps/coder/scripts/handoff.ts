@@ -1,25 +1,13 @@
-import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { githubCommand } from '../../shared/github-command.ts';
+import { githubCommand, localGit } from '../../shared/github-command.ts';
 import { githubAttempt, githubClient, githubRetry, pullNumber, repositoryParts } from '../../shared/github.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
-
-function localGit(cwd: string, args: string[]) {
-  const result = spawnSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-  });
-  if (result.status !== 0) {
-    throw new PhaseError('Could not read the task checkout', result.status || 1);
-  }
-  return result.stdout.trimEnd();
-}
 
 type Wait = Parameters<typeof githubRetry>[1];
 
 async function pushTaskBranch(checkout: string, ref: string, taskHead: string, wait?: Wait) {
-  const remoteHead = () => githubCommand('github_attempt', 'git', [
+  const remoteHead = () => githubCommand('git', [
     'ls-remote',
     '--heads',
     'origin',
@@ -31,7 +19,7 @@ async function pushTaskBranch(checkout: string, ref: string, taskHead: string, w
   await githubRetry((attempt) => {
     try {
       // An empty lease prevents overwriting a branch created after the precheck.
-      githubCommand('github_attempt', 'git', [
+      githubCommand('git', [
         'push',
         '--force-with-lease=' + ref + ':',
         '-u',

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { githubClient } from '../steps/shared/github.ts';
 import { reviewerHandoff } from '../steps/reviewer/scripts/handoff.ts';
 import { reviewerSetup } from '../steps/reviewer/scripts/setup.ts';
+import { fixturePlanService } from './fixtures/plan-service.mjs';
 
 const repository = 'example/repo';
 const prUrl = 'https://github.com/example/repo/pull/42';
@@ -21,41 +21,13 @@ const pr = {
 
 function mockReviewer(t) {
   const directory = mkdtempSync(join(tmpdir(), 'reviewer-test-'));
-  const originalPath = process.env.PATH;
-  process.env.PATH = directory + delimiter + originalPath;
-  t.after(() => {
-    process.env.PATH = originalPath;
-    rmSync(directory, {
-      recursive: true,
-      force: true,
-    });
-  });
-  const write = (name, contents, options) => writeFileSync(join(directory, name), contents, options);
+  t.after(() => rmSync(directory, {
+    recursive: true,
+    force: true,
+  }));
+  const write = (name, contents) => writeFileSync(join(directory, name), contents);
   const read = (name) => readFileSync(join(directory, name), 'utf8');
-  write('gh', "#!/bin/sh\nprintf '%s\\n' '{\"number\":7,\"comments\":[]}'\n", { mode: 0o700 });
-  const plan = Buffer.from('Fixture plan\n');
-  const planService = {
-    baseUrl: 'http://platform.test',
-    readToken: async () => 'fixture',
-    fetch: async (url) => {
-      switch (url) {
-        case 'http://platform.test/api/artifacts':
-          return Response.json({ artifacts: [{
-            id: 'plan',
-            name: 'plan',
-            state: 'uploaded',
-            sizeBytes: plan.length,
-            sha256: createHash('sha256').update(plan).digest('hex'),
-          }] });
-        case 'http://platform.test/api/artifacts/plan/sas':
-          return Response.json({ url: 'https://storage.test/plan' });
-        case 'https://storage.test/plan':
-          return new Response(plan);
-        default:
-          assert.fail('Unexpected plan request');
-      }
-    },
-  };
+  const planService = fixturePlanService();
   const calls = [];
   function client({ liveHead = reviewedCommit, diff = '', status = 200 } = {}) {
     return githubClient('ghs_fixture', async (url, init) => {
@@ -68,6 +40,15 @@ function mockReviewer(t) {
         accept: headers.get('accept'),
         body: init.body ? JSON.parse(init.body) : undefined,
       });
+      if (endpoint === '/graphql') {
+        return Response.json({ data: { repository: { issue: {
+          number: 7,
+          body: 'Fixture body',
+          title: 'Fixture issue',
+          url: 'https://github.com/example/repo/issues/7',
+          comments: { nodes: [] },
+        } } } });
+      }
       if (endpoint.endsWith('/pulls/42')) {
         return Response.json({
           number: pr.number,
@@ -102,15 +83,19 @@ for (const diff of ['diff --git a/example b/example\n', '']) {
     assert.deepEqual(JSON.parse(reviewer.read('.review-pr.json')), pr);
     assert.deepEqual(JSON.parse(reviewer.read('issue.json')), {
       number: 7,
+      body: 'Fixture body',
+      title: 'Fixture issue',
+      url: 'https://github.com/example/repo/issues/7',
       comments: [],
     });
     assert.equal(reviewer.read('pr.diff'), diff);
     assert.deepEqual(reviewer.calls.map((call) => call.endpoint), [
+      '/graphql',
       '/repos/' + repository + '/pulls/42',
       '/repos/' + repository + '/compare/' + baseCommit + '...' + reviewedCommit,
     ]);
-    assert.ok(reviewer.calls.every((call) => call.method === 'GET'));
-    assert.equal(reviewer.calls[1].accept, 'application/vnd.github.diff');
+    assert.ok(reviewer.calls.slice(1).every((call) => call.method === 'GET'));
+    assert.equal(reviewer.calls[2].accept, 'application/vnd.github.diff');
   });
 }
 
@@ -141,7 +126,7 @@ for (const [verdict, label] of [['approve', 'Approve'], ['changes_requested', 'C
 test('reviewer setup fails when the pinned diff request fails', async (t) => {
   const reviewer = mockReviewer(t);
   await assert.rejects(reviewer.setup({ status: 422 }), { message: 'GitHub request returned HTTP 422' });
-  assert.equal(reviewer.calls.length, 2);
+  assert.equal(reviewer.calls.length, 3);
 });
 
 for (const [status, code, message] of [

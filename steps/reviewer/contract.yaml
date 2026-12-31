@@ -5,7 +5,7 @@ inputs:
   - path: /workspace/plan.md
     format: Markdown plan
   - path: /workspace/issue.json
-    format: JSON from `gh issue view --json number,title,body,comments,url`
+    format: `gh issue view` JSON shape with number, title, body, comments and url
   - path: /workspace/pr.diff
     format: >-
       Unified diff from GitHub comparing the captured PR base and head commits.

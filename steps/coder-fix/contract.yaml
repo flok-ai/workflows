@@ -7,7 +7,7 @@ inputs:
   - path: /workspace/plan.md
     format: Verified Markdown plan
   - path: /workspace/issue.json
-    format: JSON from `gh issue view --json number,title,body,comments,url`
+    format: `gh issue view` JSON shape with number, title, body, comments and url
   - path: /workspace/review.md
     format: >-
       Latest reviewer comment ending in `Verdict: changes_requested`

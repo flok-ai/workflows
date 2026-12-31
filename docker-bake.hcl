@@ -41,9 +41,10 @@ target "_agent-step" {
   args = {
     AGENT_BASE_IMAGE = AGENT_BASE_IMAGE
   }
-  # Each image sees its own folder plus steps/shared, read through COPY --from=shared.
+  # Each image reads shared scripts and the locked npm manifests through named contexts.
   contexts = {
-    shared = "steps/shared"
+    shared  = "steps/shared"
+    project = "."
   }
   platforms = [PLATFORM]
   # The base image carries Goose's own labels (title, version, created, …).
@@ -73,9 +74,6 @@ target "planner" {
 target "coder" {
   inherits = ["_agent-step"]
   context  = "steps/coder"
-  contexts = {
-    project = "."
-  }
   labels = {
     "org.opencontainers.image.title" = "flok/coder"
   }
@@ -85,9 +83,6 @@ target "coder" {
 target "reviewer" {
   inherits = ["_agent-step"]
   context  = "steps/reviewer"
-  contexts = {
-    project = "."
-  }
   labels = {
     "org.opencontainers.image.title" = "flok/reviewer"
   }

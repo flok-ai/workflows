@@ -4,10 +4,17 @@
 ARG AGENT_BASE_IMAGE
 FROM ${AGENT_BASE_IMAGE}
 
+# Install the locked runtime client in the image. Bake provides the root manifests.
+USER 0:0
+# hadolint ignore=DL3022
+COPY --from=project package.json package-lock.json /opt/flok/
+RUN npm ci --omit=dev --ignore-scripts --no-audit --prefix /opt/flok
+USER 1000:1000
+
 # shared is a Bake named context (docker-bake.hcl), which hadolint cannot see.
 # Keep the source layout for relative imports between phases and shared files.
 # hadolint ignore=DL3022
-COPY --from=shared report-step.ts platform-services.ts github-retry.sh index.ts plans.ts run-phase.ts download-plan.ts /opt/flok/steps/shared/
+COPY --from=shared report-step.ts post.ts platform-services.ts index.ts plans.ts run-phase.ts github.ts issue.ts github-command.ts /opt/flok/steps/shared/
 # hadolint ignore=DL3022
 COPY --from=shared --chmod=0555 entrypoint.sh /usr/local/bin/coder-fix-entrypoint
 COPY recipe.yaml contract.yaml /opt/flok/

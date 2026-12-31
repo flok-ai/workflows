@@ -1,8 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { githubCommand } from '../../shared/github-command.ts';
 import { githubAttempt, githubClient, githubRetry, pullNumber, repositoryParts } from '../../shared/github.ts';
 import * as flok from '../../shared/index.ts';
+import { writeIssue } from '../../shared/issue.ts';
 import { platformServices } from '../../shared/platform-services.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
@@ -27,17 +27,7 @@ export async function reviewerSetup(
   const pull_number = pullNumber(repository, prUrl);
   await flok.downloadPlan(planService, join(workspace, 'plan.md'));
   console.log('Plan downloaded and verified');
-  // Keep the issue document in the shape used by the other step contracts.
-  const issueJson = githubCommand('github_retry', 'gh', [
-    'issue',
-    'view',
-    issue,
-    '--repo',
-    repository,
-    '--json',
-    'number,title,body,comments,url',
-  ]);
-  await writeFile(join(workspace, 'issue.json'), issueJson);
+  await writeIssue(client, repository, issue, join(workspace, 'issue.json'));
 
   const { data: pr } = await githubRetry(() => githubAttempt((signal) => client.rest.pulls.get({
     ...repo,

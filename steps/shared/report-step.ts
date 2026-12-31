@@ -238,7 +238,3 @@ export async function reportStep(startedAt: string, exitCode: number, role?: str
     console.log('Step report failed');
   }
 }
-
-if (import.meta.main) {
-  await reportStep(process.argv[2], Number(process.argv[3]), process.argv[4]);
-}
