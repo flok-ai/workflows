@@ -20,9 +20,13 @@ How a value gets into the template:
 2. `replacements.yaml` copies each key into the matching `value: ""` in `workflow.yaml`.
 3. `make submit-workflow` can still override any parameter for one run.
 
-## Flow Diagram
+## The Research, Plan, Implement (RPI) Pattern
 
-The factory-v1 (and frozen poc) workflow:
+This workflow implements the [Research, Plan, Implement (RPI) Pattern](https://goose-docs.ai/docs/tutorials/rpi/) first introduced by [HumanLayer](https://github.com/humanlayer/advanced-context-engineering-for-coding-agents/blob/main/ace-fca.md).
+
+### Flow Diagram
+
+This diagram illustrates the factory-v1 and poc workflows as of 2026.12.31:
 
 ```mermaid
 agentflow TB
@@ -52,6 +56,7 @@ agentflow TB
 
 - The TL;DRs aren't a step of their own. Foreman and run-reporter each ask Claude Haiku for a two-sentence summary through the AI gateway, with [tldr.ts](../../scripts/tldr.ts).
 - [run-reporter](../../scripts/run-reporter.ts) runs after every run, including failures and deadlines.
+- The workflow is under active development and does not yet include all features of the RPI pattern.
 
 ## Where settings live
 
