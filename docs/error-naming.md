@@ -32,15 +32,24 @@ Exception: `parseAssessment` in `steps/shared/report-step.ts` throws plain `Erro
 ## Never log a message or `cause` from other errors
 
 - `fetch`, file and child-process errors can carry URLs, headers, tokens or response bodies.
-- Catch them and log a fixed line, as in `scripts/foreman.ts`:
+- Use a fixed fallback when the error has no safe message or validated code. In [foreman](../scripts/foreman.ts), the catch returns status 1 and the entry point sets `process.exitCode`.
 
 ```ts
-// Request, response and file errors can carry details. Never log their causes.
-main().catch((error) => {
-  const safeError = error instanceof ForemanConfigError || error instanceof ForemanRegistrationError;
-  console.error(safeError ? error.message : 'Foreman failed');
-  process.exit(1);
-});
+export async function runForeman() {
+  try {
+    // Register the run and write its ID.
+    return 0;
+  } catch (error) {
+    // Request, response and file errors can carry details. Never log their causes.
+    const safeError = error instanceof ForemanConfigError || error instanceof ForemanRegistrationError;
+    console.error(safeError ? error.message : 'Foreman failed');
+    return 1;
+  }
+}
+
+if (import.meta.main) {
+  process.exitCode = await runForeman();
+}
 ```
 
 ## Messages name the operation
@@ -70,14 +79,11 @@ Good and bad:
   - `Precondition failed: task branch already exists: <branches>` (`steps/planner/scripts/setup.sh`)
 - `GitHubLookupError` and `TldrError` messages are written as detail, lower case, for example `gateway returned HTTP 502`.
 
-## System error codes as detail (planned)
+## System error codes as detail
 
-> [!NOTE]
-> Planned in [#50](https://github.com/flok-ai/workflows/issues/50), not implemented yet.
-
-- Detail is a fixed Node or undici constant, for example `ECONNREFUSED`, `ENOTFOUND` or `UND_ERR_CONNECT_TIMEOUT`.
-- Read it from the error's `cause.code`, and only if it looks like a constant (upper case, digits, underscores). Otherwise log the message without detail.
-- Example: `Run registration failed: ECONNREFUSED`. Timeouts keep `Run registration timed out`.
+- Foreman and run-reporter use [the shared formatter](../scripts/platform-request-error.ts) to log Node or Undici codes such as `ECONNREFUSED`, `ENOTFOUND` and `UND_ERR_CONNECT_TIMEOUT`.
+- Read the code from `error.cause.code`. It must start with an uppercase letter and contain only uppercase letters, digits and underscores. Otherwise log the message without detail.
+- Connection failures produce lines such as `Run registration failed: ECONNREFUSED` and `Run report failed: ECONNREFUSED`. A `TimeoutError` produces `Run registration timed out` or `Run report timed out`.
 
 ## snake_case values are report fields
 

@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { runForeman } from '../scripts/foreman.ts';
 import { readForemanConfig } from '../scripts/foreman-config.ts';
 
 const brokerUrl = 'http://broker.test/v1/github-token';
@@ -19,24 +21,31 @@ const requiredEnv = {
   CODER_FIX_MODEL: 'example/coder-fix',
 };
 
-async function assertRegistration(t, extraEnv, expectedFields, responses = {}) {
-  const previousEnv = process.env;
-  t.after(() => {
-    process.env = previousEnv;
-  });
-  process.env = {
+function mockForeman(t, extraEnv = {}) {
+  t.mock.property(process, 'env', {
     ...requiredEnv,
     ...extraEnv,
-  };
+  });
   t.mock.method(fs, 'readFile', async () => 'test-token');
-  const write = Promise.withResolvers();
-  t.mock.method(fs, 'writeFile', async (...args) => write.resolve(args));
+  const write = t.mock.method(fs, 'writeFile', async () => {});
   syncBuiltinESMExports();
   t.after(() => {
     t.mock.restoreAll();
     syncBuiltinESMExports();
   });
 
+  t.mock.method(console, 'log', () => {});
+  const warn = t.mock.method(console, 'warn', () => {});
+  const error = t.mock.method(console, 'error', () => {});
+  return {
+    write,
+    warn,
+    error,
+  };
+}
+
+async function assertRegistration(t, extraEnv, expectedFields, responses = {}) {
+  const { write, warn } = mockForeman(t, extraEnv);
   const runId = 'e06b544d-c52e-42ad-9f2f-f98289199492';
   const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
     if (url === registrationUrl) {
@@ -45,11 +54,8 @@ async function assertRegistration(t, extraEnv, expectedFields, responses = {}) {
     assert.ok(Object.hasOwn(responses, url), 'Unexpected request: ' + url);
     return responses[url];
   });
-  t.mock.method(console, 'log', () => {});
-  const warn = t.mock.method(console, 'warn', () => {});
-
-  await import('../scripts/foreman.ts?' + encodeURIComponent(t.name));
-  assert.deepEqual(await write.promise, ['/tmp/foreman-run-id', runId, { mode: 0o600 }]);
+  assert.equal(await runForeman(), 0);
+  assert.deepEqual(write.mock.calls[0].arguments, ['/tmp/foreman-run-id', runId, { mode: 0o600 }]);
 
   const requests = fetch.mock.calls.map(call => call.arguments);
   assert.deepEqual(requests.map(([url]) => url), [...Object.keys(responses), registrationUrl]);
@@ -200,4 +206,116 @@ test('Foreman sends the workflows version and numeric turn caps', async (t) => {
       'coder-fix': 100,
     },
   });
+});
+
+function connectionError(code) {
+  return new TypeError('private request details', {
+    cause: {
+      code,
+      message: 'private cause details',
+    },
+  });
+}
+
+function retryMessages(warn) {
+  return warn.mock.calls.map(call => call.arguments[0]).filter(message => message.startsWith('Retrying'));
+}
+
+test('Foreman retries pre-connection failures and writes the run ID on success', async (t) => {
+  const { write, warn } = mockForeman(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    switch (fetch.mock.callCount()) {
+      case 0:
+        throw connectionError('ECONNREFUSED');
+      case 1:
+        throw connectionError('UND_ERR_CONNECT_TIMEOUT');
+      default:
+        return Response.json({ runId: 'registered-run' }, { status: 201 });
+    }
+  });
+
+  const result = runForeman();
+  await setImmediate();
+  assert.equal(fetch.mock.callCount(), 1);
+  t.mock.timers.tick(5_000);
+  await setImmediate();
+  assert.equal(fetch.mock.callCount(), 2);
+  t.mock.timers.tick(10_000);
+  await setImmediate();
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(await result, 0);
+  assert.deepEqual(retryMessages(warn), [
+    'Retrying run registration in 5 s: ECONNREFUSED',
+    'Retrying run registration in 10 s: UND_ERR_CONNECT_TIMEOUT',
+  ]);
+  assert.equal(write.mock.callCount(), 1);
+  assert.deepEqual(write.mock.calls[0].arguments, ['/tmp/foreman-run-id', 'registered-run', { mode: 0o600 }]);
+});
+
+test('Foreman stops after four retries and logs the final connection error', async (t) => {
+  const { write, warn, error } = mockForeman(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw connectionError('ENOTFOUND');
+  });
+
+  const result = runForeman();
+  for (const delay of [
+    5_000,
+    10_000,
+    20_000,
+    40_000,
+  ]) {
+    await setImmediate();
+    t.mock.timers.tick(delay);
+  }
+  await setImmediate();
+  assert.equal(fetch.mock.callCount(), 5);
+  assert.equal(retryMessages(warn).length, 4);
+  assert.equal(await result, 1);
+  assert.deepEqual(error.mock.calls[0].arguments, ['Run registration failed: ENOTFOUND']);
+  assert.equal(write.mock.callCount(), 0);
+});
+
+test('Foreman stops backoff when the registration deadline expires', async (t) => {
+  const { error } = mockForeman(t);
+  const deadline = new AbortController();
+  const timeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, 'timeout', (ms) => ms === 120_000 ? deadline.signal : timeout(ms));
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw connectionError('EAI_AGAIN');
+  });
+
+  const result = runForeman();
+  await setImmediate();
+  deadline.abort(new DOMException('private reason', 'TimeoutError'));
+  assert.equal(await result, 1);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(error.mock.calls[0].arguments, ['Run registration timed out']);
+});
+
+for (const [description, requestError, expected] of [
+  ['a fetch timeout', new DOMException('private timeout details', 'TimeoutError'), 'Run registration timed out'],
+  ['a disconnected socket', connectionError('UND_ERR_SOCKET'), 'Run registration failed: UND_ERR_SOCKET'],
+  ['a missing code', connectionError(undefined), 'Run registration failed'],
+  ['an unsafe code', connectionError('https://private.example'), 'Run registration failed'],
+]) {
+  test('Foreman does not retry after ' + description, async (t) => {
+    const { error } = mockForeman(t);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => {
+      throw requestError;
+    });
+    assert.equal(await runForeman(), 1);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.deepEqual(error.mock.calls[0].arguments, [expected]);
+  });
+}
+
+test('Foreman logs only the HTTP status after a failed registration response', async (t) => {
+  const { error } = mockForeman(t);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('private response body', { status: 503 }));
+  assert.equal(await runForeman(), 1);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(error.mock.calls[0].arguments, ['Run registration returned HTTP 503']);
 });

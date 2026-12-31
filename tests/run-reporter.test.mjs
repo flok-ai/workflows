@@ -105,6 +105,32 @@ test('returns nonzero on a failed report and logs only the status', async (t) =>
   assert.deepEqual(error.mock.calls[0].arguments, ['Run report returned HTTP 500']);
 });
 
+for (const [description, cause, expected] of [
+  ['a safe code', { code: 'ECONNREFUSED' }, 'Run report failed: ECONNREFUSED'],
+  ['a missing code', {}, 'Run report failed'],
+  ['an unsafe code', { code: 'ECONNREFUSED\nprivate cause' }, 'Run report failed'],
+]) {
+  test('reports a fetch failure with ' + description + ' once', async (t) => {
+    const { fetch, error } = mockReport(t);
+    fetch.mock.mockImplementation(async () => {
+      throw new TypeError('private request details', { cause });
+    });
+    assert.equal(await reportRun(env), 1);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.deepEqual(error.mock.calls[0].arguments, [expected]);
+  });
+}
+
+test('reports a fetch timeout once', async (t) => {
+  const { fetch, error } = mockReport(t);
+  fetch.mock.mockImplementation(async () => {
+    throw new DOMException('private timeout details', 'TimeoutError');
+  });
+  assert.equal(await reportRun(env), 1);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(error.mock.calls[0].arguments, ['Run report timed out']);
+});
+
 const title = 'Add run reporter context';
 const description = 'Fetch and summarize the pull request.';
 const brokerUrl = 'http://broker.test/v1/github-token';

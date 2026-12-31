@@ -13,7 +13,7 @@ foreman/
 
 scripts/foreman.ts, foreman-config.ts,        → /opt/flok/
   foreman-issue-context.ts, github-context.ts,
-  tldr.ts
+  tldr.ts, platform-request-error.ts
 ```
 
 The template runs `node /opt/flok/foreman.ts`.
