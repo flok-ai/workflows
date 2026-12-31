@@ -99,11 +99,28 @@ Good and bad:
 
 - Reasons go to stderr as one sentence, same style as above, for example `No task commits to push` (`steps/coder/scripts/handoff.sh`).
 - Planner setup uses a `fail <code> <reason>` helper (`steps/planner/scripts/setup.sh`). It writes the reason to stderr and to `/workspace/.setup-reason`, which `steps/shared/entrypoint.sh` prints in the main container's log.
-- Exit codes:
-  - `1`: general failure
-  - `64`: usage error (`steps/shared/entrypoint.sh`)
-  - `78`: precondition failed (`steps/planner/scripts/setup.sh`)
-  - `143`: ended by SIGTERM (`steps/shared/entrypoint.sh`, step `contract.yaml` files)
+- Exit codes: see [Exit codes](#exit-codes).
+
+## Exit codes
+
+A step's exit code is the only outcome Argo and the step report carry. platform-services derives outcome names from it, for example `precondition_failed` from 78.
+
+- `0` is success, any other code is failure.
+- `1` is a general failure.
+- Specific failures use the codes from `sysexits.h` (BSD), numbered 64 to 78. Pick the one whose meaning fits; don't invent numbers.
+- Signals follow the shell convention 128 + signal number, so SIGTERM (15) is 143.
+
+| Code | Name | Meaning here | Where |
+| --- | --- | --- | --- |
+| `0` | | success | |
+| `1` | | general failure | any phase |
+| `64` | `EX_USAGE` | the entrypoint was called with wrong arguments | `steps/shared/entrypoint.sh` |
+| `75` | `EX_TEMPFAIL` | GitHub was temporarily unavailable; the run is invalid, not an agent failure. Planned in [#51](https://github.com/flok-ai/workflows/issues/51), not implemented yet | setup and handoff |
+| `78` | `EX_CONFIG` | precondition failed, for example a task branch already exists | `steps/planner/scripts/setup.sh` |
+| `143` | SIGTERM | the step was ended by SIGTERM, for example at a deadline | `steps/shared/entrypoint.sh` |
+
+- List the codes a step exits with on purpose, besides 0, 1 and 64, under `outcome.exit-codes` in its `contract.yaml`.
+- Agree a new code with platform-services before using it, so it maps to an outcome there.
 
 ## Known inconsistencies
 
