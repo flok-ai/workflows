@@ -20,7 +20,7 @@ async function platformRequest(path: string, method: string, body: object, timeo
   });
 }
 
-async function uploadTranscript(transcript: Buffer, timeout: number) {
+async function uploadTranscript(transcript: Buffer<ArrayBuffer>, timeout: number) {
   const registered = await platformRequest('/artifacts', 'POST', {
     name: 'transcript',
     contentType,
@@ -176,7 +176,7 @@ export async function reportStep(startedAt: string, exitCode: number, role?: str
       }
     }
   }
-  let transcript: Buffer | undefined;
+  let transcript: Buffer<ArrayBuffer> | undefined;
   let usage = null;
   let stopSignal = null;
   try {
