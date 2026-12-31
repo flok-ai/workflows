@@ -132,6 +132,20 @@ test('coder handoff never overwrites a branch that is already on origin', async 
   assert.equal(coder.fixture.remoteHead(branch), before);
 });
 
+test('coder handoff never overwrites a branch created after its check', async (t) => {
+  const coder = setUp(t);
+  const { fixture } = coder;
+  // Someone else creates the branch between the check and the push.
+  fixture.script('git', `if [ "$1" = push ]; then
+  '${fixture.realGit}' -C '${fixture.seed}' push --quiet origin 'HEAD:${branch}'
+fi
+exec '${fixture.realGit}' "$@"`);
+
+  assert.equal(await coder.run(), 1);
+  assert.equal(coder.fixture.remoteHead(branch), fixture.git(fixture.seed, 'rev-parse', 'HEAD'));
+  assert.deepEqual(coder.requests, []);
+});
+
 test('coder handoff accepts a push that landed although its response was lost', async (t) => {
   const coder = setUp(t, [() => Response.json(ownPr)]);
   failPushes(coder.fixture, { lands: true });

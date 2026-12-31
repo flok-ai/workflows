@@ -13,9 +13,17 @@ async function platformJson(path: string) {
   return response.json();
 }
 
+type Artifact = {
+  id: string;
+  name: string;
+  state: string;
+  sizeBytes: number;
+  sha256: string;
+};
+
 export async function downloadPlan({ workspace }: { workspace: string }) {
   const { artifacts } = await platformJson('/artifacts');
-  const plans = artifacts.filter((artifact) => artifact.name === 'plan' && artifact.state === 'uploaded');
+  const plans = (artifacts as Artifact[]).filter((artifact) => artifact.name === 'plan' && artifact.state === 'uploaded');
   if (plans.length !== 1) {
     throw new PhaseError('Expected one uploaded plan');
   }

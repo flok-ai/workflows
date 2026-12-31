@@ -45,7 +45,7 @@ export async function uploadArtifact({
       'Content-Type': contentType,
       'x-ms-blob-type': 'BlockBlob',
     },
-    body: bytes,
+    body: bytes as Buffer<ArrayBuffer>,
     redirect: 'error',
     signal: AbortSignal.timeout(timeout),
   });
