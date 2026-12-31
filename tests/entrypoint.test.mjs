@@ -175,3 +175,28 @@ for (const phase of ['setup', 'handoff']) {
     assert.equal(result.stderr, 'Invalid task repository\n');
   });
 }
+
+// Every phase reads its inputs in the environment and imports its modules as in the image.
+for (const [name, phases] of Object.entries({
+  planner: ['setup'],
+  coder: ['setup', 'handoff'],
+  reviewer: ['setup', 'handoff'],
+})) {
+  for (const phase of phases) {
+    test(`${name} ${phase} loads and reads its inputs from the environment`, (t) => {
+      const step = install(t, name);
+
+      const result = run(step, [phase], { env: { TASK_REPOSITORY: 'not-a-repository' } });
+      assert.equal(result.status, 1);
+      assert.equal(result.stderr, 'Invalid task repository\n');
+    });
+  }
+}
+
+test('planner handoff loads in the image layout', (t) => {
+  const step = install(t, 'planner');
+  step.write('plan.md', '');
+
+  const result = run(step, ['handoff']);
+  assert.equal(result.stderr, 'Plan must be 1 to 1000000 bytes\n');
+});
