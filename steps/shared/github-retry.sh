@@ -52,7 +52,7 @@ github_attempt() (
   esac
 
   transient_network='timed out|(^|[[:space:]:])timeout([[:space:]:)]|$)|context deadline exceeded|connection (refused|reset)'
-  transient_dns='could not resolve host|no such host|temporary failure in name resolution'
+  transient_dns='could not resolve host|no such host|temporary failure in name resolution|error connecting to '
   if LC_ALL=C grep -Eiq "($http_error)5[0-9]{2}([^0-9]|$)|$transient_network|$transient_dns|couldn.t connect to server" "$output/stderr"; then
     exit 75
   fi

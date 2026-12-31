@@ -121,7 +121,7 @@ for (const status of [404, 422, 429]) {
 
 test('planner init records an exhausted GitHub failure and run reports 75 without work', (t) => {
   const env = fixture(t);
-  env.mock('gh', `printf '%s\\n' 'could not resolve host: ${privateOutput}' >&2
+  env.mock('gh', `printf '%s\\n' 'error connecting to api.github.com ${privateOutput}' >&2
     exit 1`);
   env.write('scripts/setup.sh', env.script('planner/scripts/setup.sh'));
   env.write('scripts/work.sh', 'printf "Work ran\\n"\n');
