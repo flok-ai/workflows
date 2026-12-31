@@ -14,7 +14,7 @@
 
 ## Offline checks
 
-Run these before every commit that touches code or manifests. They need Node.js 24 with npm, `kubectl` (with Kustomize), `yq` v4 and Argo CLI 4.1.6, plus `envsubst`.
+Run these before every commit that touches code or manifests. They need Node.js 24 with npm, `jq`, `kubectl` (with Kustomize), `yq` v4 and Argo CLI 4.1.6, plus `envsubst`.
 
 ```sh
 npm ci

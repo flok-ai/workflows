@@ -7,7 +7,9 @@ inputs:
   - path: /workspace/issue.json
     format: JSON from `gh issue view --json number,title,body,comments,url`
   - path: /workspace/pr.diff
-    format: Unified diff from `gh pr diff`. Can be empty.
+    format: >-
+      Unified diff from GitHub comparing the captured PR base and head commits.
+      Can be empty.
 
 outputs:
   - path: /workspace/review.md
