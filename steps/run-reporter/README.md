@@ -12,7 +12,7 @@ run-reporter/
 └── workflow-template.yaml   # not in the image: workflows call it through templateRef
 
 scripts/run-reporter.ts, github-context.ts,   → /opt/flok/
-  tldr.ts
+  tldr.ts, platform-request-error.ts
 ```
 
 The template runs `node /opt/flok/run-reporter.ts`.

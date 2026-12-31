@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { fetchGitHubContext, GitHubLookupError } from './github-context.ts';
+import { platformRequestFailure } from './platform-request-error.ts';
 import { summarizeContext } from './tldr.ts';
 
 const pullRequestUrl = /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)$/;
@@ -137,8 +138,8 @@ export async function reportRun(env: NodeJS.ProcessEnv) {
       return 0;
     }
     console.error('Run report returned HTTP ' + response.status);
-  } catch {
-    console.error('Run report failed');
+  } catch (error) {
+    console.error(platformRequestFailure('Run report', error));
   }
   return 1;
 }
