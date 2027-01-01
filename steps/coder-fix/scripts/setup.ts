@@ -118,7 +118,7 @@ export async function coderFixSetup(
   await checkoutPullRequest(checkout, prUrl);
 
   const review = await findChangesRequestedReview(
-    client, repository, pull_number,
+    client, repo, pull_number,
   );
   await writeFile(join(workspace, REVIEW_FILE), review);
 }
