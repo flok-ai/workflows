@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readFileWithoutTrailingNewlines } from '../../shared/files.ts';
 import { GitHubConnectionError } from '../../shared/github-attempt.ts';
 import { githubClient, repositoryParts } from '../../shared/github.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
@@ -14,13 +15,7 @@ const REVIEW_VERDICT_LABELS = {
 
 type ReviewVerdict = keyof typeof REVIEW_VERDICT_LABELS;
 
-const TRAILING_NEWLINES_REGEX = /\n+$/;
 const GIT_COMMIT_SHA_REGEX = /^[a-f\d]{40}$/i;
-
-async function readFileWithoutTrailingNewlines(path: string) {
-  const content = await readFile(path, 'utf8');
-  return content.replace(TRAILING_NEWLINES_REGEX, '');
-}
 
 function isReviewVerdict(value: string): value is ReviewVerdict {
   return Object.hasOwn(REVIEW_VERDICT_LABELS, value);

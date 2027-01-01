@@ -1,10 +1,51 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readFileWithoutTrailingNewlines } from '../../shared/files.ts';
 import { githubCommand, localGit } from '../../shared/github-command.ts';
 import { githubAttempt, githubClient, githubRetry, pullNumber, repositoryParts } from '../../shared/github.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
 type Wait = Parameters<typeof githubRetry>[1];
+
+const MAIN_BRANCH          = 'main';
+const REPOSITORY_DIRECTORY = 'repository';
+const PR_TITLE_FILE        = 'pr-title.txt';
+const PR_BODY_FILE         = 'pr-body.md';
+const PR_URL_FILE          = '.pr-url';
+
+const ISSUE_NUMBER_REGEX = /^\d+$/;
+const WHITESPACE_REGEX   = /\s/;
+
+function isIssueNumber(issue: string) {
+  return ISSUE_NUMBER_REGEX.test(issue);
+}
+
+// Task branches look like agent/<issue>-<two to four lowercase words>.
+function isTaskBranchName(branch: string, issue: string) {
+  const taskBranchRegex = new RegExp('^agent/' + issue + '-[a-z0-9]+(-[a-z0-9]+){1,3}$');
+  return taskBranchRegex.test(branch);
+}
+
+// `git ls-remote` prints "<commit>\t<ref>".
+function commitOfLsRemoteLine(line: string) {
+  return line.split(WHITESPACE_REGEX, 1)[0];
+}
+
+async function readPullRequestTitle(workspace: string) {
+  const title = await readFileWithoutTrailingNewlines(join(workspace, PR_TITLE_FILE));
+  if (title === '' || title.includes('\n')) {
+    throw new PhaseError('PR title must be one non-empty line');
+  }
+  return title;
+}
+
+async function readPullRequestBody(workspace: string) {
+  const body = await readFile(join(workspace, PR_BODY_FILE), 'utf8');
+  if (body === '') {
+    throw new PhaseError('PR body must be non-empty');
+  }
+  return body;
+}
 
 async function pushTaskBranch(
   checkout: string,
@@ -37,7 +78,7 @@ async function pushTaskBranch(
       );
     } catch (error) {
       // The first push may have landed even though its response was lost.
-      if (attempt === 1 || remoteHead().split(/\s/, 1)[0] !== taskHead) {
+      if (attempt === 1 || commitOfLsRemoteLine(remoteHead()) !== taskHead) {
         throw error;
       }
     }
@@ -98,25 +139,19 @@ export async function coderHandoff(
   client: ReturnType<typeof githubClient>,
   wait?: Wait,
 ) {
-  const repo = repositoryParts(repository);
-  const checkout = join(workspace, 'repository');
-  const branch = localGit(checkout, ['branch', '--show-current']);
-  if (!/^\d+$/.test(issue)) {
+  if (!isIssueNumber(issue)) {
     throw new PhaseError('Invalid task issue number');
   }
-  if (!new RegExp('^agent/' + issue + '-[a-z0-9]+(-[a-z0-9]+){1,3}$').test(branch)) {
+  const repo     = repositoryParts(repository);
+  const checkout = join(workspace, REPOSITORY_DIRECTORY);
+  const branch   = localGit(checkout, ['branch', '--show-current']);
+  if (!isTaskBranchName(branch, issue)) {
     throw new PhaseError('Invalid task branch name');
   }
-  const title = (await readFile(join(workspace, 'pr-title.txt'), 'utf8')).replace(/\n+$/, '');
-  if (title === '' || title.includes('\n')) {
-    throw new PhaseError('PR title must be one non-empty line');
-  }
-  const body = await readFile(join(workspace, 'pr-body.md'), 'utf8');
-  if (body === '') {
-    throw new PhaseError('PR body must be non-empty');
-  }
+  const title    = await readPullRequestTitle(workspace);
+  const body     = await readPullRequestBody(workspace);
   const taskHead = localGit(checkout, ['rev-parse', 'HEAD']);
-  const mainHead = localGit(checkout, ['rev-parse', 'refs/heads/main']);
+  const mainHead = localGit(checkout, ['rev-parse', 'refs/heads/' + MAIN_BRANCH]);
   if (taskHead === mainHead) {
     throw new PhaseError('No task commits to push');
   }
@@ -127,13 +162,13 @@ export async function coderHandoff(
   const url = await openTaskPullRequest(
     client, repo, {
       head: branch,
-      base: 'main',
+      base: MAIN_BRANCH,
       title,
       body,
     }, wait,
   );
   pullNumber(repository, url);
-  await writeFile(join(workspace, '.pr-url'), url + '\n');
+  await writeFile(join(workspace, PR_URL_FILE), url + '\n');
 }
 
 if (import.meta.main) {
