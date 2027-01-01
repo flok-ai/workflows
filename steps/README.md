@@ -98,7 +98,7 @@ Setup and handoff retry safe GitHub calls after HTTP 408, HTTP 5xx, or a transpo
 
 Every step declares its request policies in its own setup and handoff files, as named constants with a timeout, retry delays and a retry test. The GitHub client in `github-client.ts` takes a policy for each call. Reads retry on any transient failure. Writes retry only when GitHub cannot have received the request, and otherwise check what landed before repeating.
 
-- Planner reads wait 2, 5 and 10 seconds between attempts. Reviewer, coder and coder-fix reads wait 2 and 5 seconds, except the coder's PR lookup, which waits 2 seconds once. A clone waits 2 seconds before its second attempt and clears the partial checkout.
+- Reads share `defaultReadPolicy` in `github-client.ts`: 15 seconds per attempt and waits of 2 and 5 seconds. Planner overrides it with a third wait of 10 seconds. The coder's PR lookup waits 2 seconds once. A clone waits 2 seconds before its second attempt and clears the partial checkout.
 - Reviewer and coder-fix post their review or comment once, and again after 30 seconds only if connecting to GitHub failed before sending the request. An ambiguous failure stops the handoff so it cannot post a duplicate.
 - Coder creates its PR the same way, with a 2 second delay. After any other transient failure it looks for an existing PR for the branch, and creates another only if that lookup succeeds and finds none.
 - Coder pushes its branch once. After a transient failure it checks the remote head and pushes again only if the commit is not there. Coder-fix pushes to an existing branch and repeats a failed push up to two more times, because pushing a commit the remote already has changes nothing.

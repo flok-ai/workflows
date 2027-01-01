@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cloneRepository, githubCommand } from '../../shared/github-command.ts';
 import {
+  defaultReadPolicy,
   githubClient,
   githubRetry,
   isTransientGitHubError,
@@ -25,17 +26,9 @@ const REPOSITORY_DIRECTORY = 'repository';
 const REVIEWER_LOGINS = ['flok-ai[bot]', 'flok-ai'];
 const CHANGES_REQUESTED_LAST_LINE = verdictLine('changes_requested');
 
-const GH_READ_TIMEOUT_MS = 15_000;
-const GH_READ_RETRY_DELAYS_MS = [2_000, 5_000] as const;
 const GH_CLONE_TIMEOUT_MS = 180_000;
 const GH_CLONE_RETRY_DELAYS_MS = [2_000] as const;
 const GH_PR_CHECKOUT_RETRY_DELAYS_MS = [2_000, 5_000] as const;
-
-const readPolicy = {
-  timeoutMs: GH_READ_TIMEOUT_MS,
-  retryDelaysMs: GH_READ_RETRY_DELAYS_MS,
-  shouldRetry: isTransientGitHubError,
-};
 
 const clonePolicy = {
   timeoutMs: GH_CLONE_TIMEOUT_MS,
@@ -86,7 +79,7 @@ async function findChangesRequestedReview(
   const reviews = await client.listReviews({
     ...repo,
     pull_number,
-  }, readPolicy);
+  }, defaultReadPolicy);
   const review = reviews.findLast(isChangesRequestedReview);
   if (!review?.body) {
     throw new PhaseError('Reviewer comment not found');
@@ -111,7 +104,7 @@ export async function coderFixSetup(
   await flok.downloadPlan(planService, join(workspace, PLAN_FILE));
   console.log('Plan downloaded and verified');
   await writeIssue(
-    client, repository, issue, join(workspace, ISSUE_FILE), readPolicy,
+    client, repository, issue, join(workspace, ISSUE_FILE), defaultReadPolicy,
   );
   await cloneRepository(
     repository, checkout, [], undefined, clonePolicy,

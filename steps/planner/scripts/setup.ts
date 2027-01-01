@@ -1,11 +1,11 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cloneRepository } from '../../shared/github-command.ts';
-import { githubClient, isIssueNumber, isTransientGitHubError, repositoryParts } from '../../shared/github.ts';
+import { defaultReadPolicy, githubClient, isIssueNumber, isTransientGitHubError, repositoryParts } from '../../shared/github.ts';
+import type { GitHubRequestPolicy } from '../../shared/github-client.ts';
 import { writeIssue } from '../../shared/issue.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
-const GH_READ_TIMEOUT_MS = 15_000;
 const GH_READ_RETRY_DELAYS_MS = [
   2_000,
   5_000,
@@ -20,10 +20,10 @@ const REPOSITORY_DIRECTORY = 'repository';
 const ISSUE_FILE           = 'issue.json';
 const SETUP_REASON_FILE    = '.setup-reason';
 
-const readPolicy = {
-  timeoutMs: GH_READ_TIMEOUT_MS,
+// Planner reads allow a third attempt after 10 seconds, unlike the shared default.
+const readPolicy: GitHubRequestPolicy = {
+  ...defaultReadPolicy,
   retryDelaysMs: GH_READ_RETRY_DELAYS_MS,
-  shouldRetry: isTransientGitHubError,
 };
 
 async function prepare<T>(action: () => Promise<T>, reason: string) {

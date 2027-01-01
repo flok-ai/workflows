@@ -1,13 +1,15 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { PhaseError } from './run-phase.ts';
 
+export type Wait = (milliseconds: number) => Promise<void>;
+
 export function isTransientGitHubError(error: unknown) {
   return error instanceof PhaseError && error.exitCode === 75;
 }
 
 export async function githubRetry<T>(
   operation: (attempt: number) => Promise<T> | T,
-  wait: (milliseconds: number) => Promise<void> = sleep,
+  wait: Wait = sleep,
   delays: readonly number[] = [2_000, 5_000],
   shouldRetry: (error: unknown) => boolean = isTransientGitHubError,
 ) {

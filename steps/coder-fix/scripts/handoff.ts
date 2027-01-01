@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { githubCommand, localGit } from '../../shared/github-command.ts';
 import { GitHubConnectionError } from '../../shared/github-attempt.ts';
 import {
+  defaultReadPolicy,
   githubClient,
   githubRetry,
   isGitCommitSha,
-  isTransientGitHubError,
   pullNumber,
   repositoryParts,
 } from '../../shared/github.ts';
@@ -19,21 +19,12 @@ const REPOSITORY_DIRECTORY = 'repository';
 const REPLY_FILE           = 'reply.md';
 const FIX_PUSHED_FILE      = '.fix-pushed';
 
-const GH_READ_TIMEOUT_MS = 15_000;
-const GH_READ_RETRY_DELAYS_MS = [2_000, 5_000] as const;
-
 // Pushing a commit the remote already has is a no-op, so a push can be repeated.
 const GIT_PUSH_RETRY_DELAYS_MS = [2_000, 5_000] as const;
 
 // A lost response can hide a successful comment, so retry only when GitHub cannot have received it.
 const GH_COMMENT_POST_TIMEOUT_MS = 15_000;
 const GH_COMMENT_POST_RETRY_DELAYS_MS = [30_000] as const;
-
-const readPolicy = {
-  timeoutMs: GH_READ_TIMEOUT_MS,
-  retryDelaysMs: GH_READ_RETRY_DELAYS_MS,
-  shouldRetry: isTransientGitHubError,
-};
 
 const postCommentPolicy = {
   timeoutMs: GH_COMMENT_POST_TIMEOUT_MS,
@@ -59,7 +50,7 @@ async function fixTarget(
   const { data: pr } = await client.getPullRequest({
     ...repositoryParts(repository),
     pull_number,
-  }, readPolicy);
+  }, defaultReadPolicy);
   if (!isOpenPullRequestOnTaskBranch(pr, repository)) {
     throw new PhaseError('Expected an open PR on a non-main branch of the task repository');
   }

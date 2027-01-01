@@ -3,6 +3,8 @@ import { createReadStream } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { Buffer } from 'node:buffer';
 
+const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
+
 const maxPlanBytes = 1_000_000;
 const contentType = 'text/markdown';
 const requestTimeout = 60_000;
@@ -149,7 +151,7 @@ export async function downloadPlan(service: PlanService, path: string) {
   const {
     id, sizeBytes, sha256: expectedHash,
   } = plans[0];
-  if (typeof id !== 'string' || !id || typeof expectedHash !== 'string' || !/^[0-9a-f]{64}$/.test(expectedHash)) {
+  if (typeof id !== 'string' || !id || typeof expectedHash !== 'string' || !SHA256_HEX_REGEX.test(expectedHash)) {
     throw new PlanError('Invalid plan artifact metadata');
   }
   if (typeof sizeBytes !== 'number' || !Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > maxPlanBytes) {

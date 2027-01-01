@@ -5,12 +5,17 @@ import { GitHubConnectionError } from '../../shared/github-attempt.ts';
 import { githubClient, isGitCommitSha, repositoryParts } from '../../shared/github.ts';
 import { isReviewVerdict, REVIEW_VERDICT_LABELS, type ReviewVerdict } from '../../shared/review-verdict.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
+import {
+  PR_SNAPSHOT_FILE,
+  REVIEW_FILE,
+  VERDICT_FILE,
+} from './workspace-files.ts';
 
 const GH_REVIEW_POST_TIMEOUT_MS = 15_000;
 const GH_REVIEW_POST_RETRY_DELAYS_MS = [30_000] as const;
 
 async function readVerdict(workspace: string) {
-  const verdict = await readFileWithoutTrailingNewlines(join(workspace, '.review-verdict'));
+  const verdict = await readFileWithoutTrailingNewlines(join(workspace, VERDICT_FILE));
   if (!isReviewVerdict(verdict)) {
     throw new PhaseError('Invalid review verdict');
   }
@@ -18,7 +23,7 @@ async function readVerdict(workspace: string) {
 }
 
 async function readPullRequest(workspace: string) {
-  const pr = JSON.parse(await readFile(join(workspace, '.review-pr.json'), 'utf8'));
+  const pr = JSON.parse(await readFile(join(workspace, PR_SNAPSHOT_FILE), 'utf8'));
   const hasValidNumber = Number.isSafeInteger(pr?.number) && pr.number >= 1;
   const hasValidHead = isGitCommitSha(pr?.headRefOid);
   if (!hasValidNumber || !hasValidHead) {
@@ -45,7 +50,7 @@ export async function reviewerHandoff(
 ) {
   const verdict     = await readVerdict(workspace);
   const pr          = await readPullRequest(workspace);
-  const reviewText  = await readFileWithoutTrailingNewlines(join(workspace, 'review.md'));
+  const reviewText  = await readFileWithoutTrailingNewlines(join(workspace, REVIEW_FILE));
   const body        = createReviewBody(
     verdict, pr.headRefOid, reviewText,
   );

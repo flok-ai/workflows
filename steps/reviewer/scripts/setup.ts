@@ -1,24 +1,16 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { githubClient, isTransientGitHubError, pullNumber, repositoryParts } from '../../shared/github.ts';
+import { defaultReadPolicy, githubClient, pullNumber, repositoryParts } from '../../shared/github.ts';
 import * as flok from '../../shared/index.ts';
 import { writeIssue } from '../../shared/issue.ts';
 import { platformServices } from '../../shared/platform-services.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
-
-const GH_READ_TIMEOUT_MS = 15_000;
-const GH_READ_RETRY_DELAYS_MS = [2_000, 5_000] as const;
-
-const readPolicy = {
-  timeoutMs: GH_READ_TIMEOUT_MS,
-  retryDelaysMs: GH_READ_RETRY_DELAYS_MS,
-  shouldRetry: isTransientGitHubError,
-};
-
-const PLAN_FILE        = 'plan.md';
-const ISSUE_FILE       = 'issue.json';
-const PR_SNAPSHOT_FILE = '.review-pr.json';
-const DIFF_FILE        = 'pr.diff';
+import {
+  DIFF_FILE,
+  ISSUE_FILE,
+  PLAN_FILE,
+  PR_SNAPSHOT_FILE,
+} from './workspace-files.ts';
 
 type Task = {
   workspace: string;
@@ -59,7 +51,7 @@ async function fetchPullRequestSnapshot(
   const { data: pr } = await client.getPullRequest({
     ...repo,
     pull_number,
-  }, readPolicy);
+  }, defaultReadPolicy);
   return toPullRequestSnapshot(pr, pull_number);
 }
 
@@ -73,7 +65,7 @@ async function fetchDiffBetweenCommits(
     ...repo,
     base: baseRefOid,
     head: headRefOid,
-  }, readPolicy);
+  }, defaultReadPolicy);
   if (typeof diff !== 'string') {
     throw new PhaseError('GitHub did not return a diff');
   }
@@ -98,7 +90,7 @@ export async function reviewerSetup(
   await flok.downloadPlan(planService, planPath);
   console.log('Plan downloaded and verified');
   await writeIssue(
-    client, repository, issue, issuePath, readPolicy,
+    client, repository, issue, issuePath, defaultReadPolicy,
   );
 
   const snapshot = await fetchPullRequestSnapshot(

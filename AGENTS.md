@@ -29,6 +29,7 @@ flok is an MVP. Use best practice where it's foundational; elsewhere, prefer wha
 - **Simplest design first.** Each added component, step, container or layer of indirection names the concrete problem it solves and what it costs.
 - **Standard pattern first.** Before adding a mechanism, check whether the tool's standard pattern covers it. If the current structure needs a workaround for each new need, propose changing the structure.
 - **Rules are choices, not constraints.** When an existing rule or earlier decision blocks a simple design, name it and ask the human developer whether it still applies. Don't design around it.
+- **Keep the reason, not only the rule.** A decision in [docs/decision-log.md](docs/decision-log.md) holds for its reasoning. A change that keeps the reasoning is not a reversal. Read the reason before calling a change one, and record the reasoning when a decision is made.
 - **Copying is fine.** A frozen or self-contained copy beats shared plumbing that's hard to follow.
 - **Is it worth it?** Ask before working on anything off the critical path.
 - **Plain words.** Define a term before using it, and pick terms from [docs/vocabulary.md](docs/vocabulary.md). Keep the original question in view during long design discussions.

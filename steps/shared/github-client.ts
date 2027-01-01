@@ -1,19 +1,30 @@
 import { Octokit, type RestEndpointMethodTypes } from '@octokit/rest';
 import { githubAttempt } from './github-attempt.ts';
-import { githubRetry } from './github-retry.ts';
+import { githubRetry, isTransientGitHubError, type Wait } from './github-retry.ts';
 import { PhaseError } from './run-phase.ts';
 
-// Require explicit policies during the refactor so recurring defaults can emerge at the call sites.
+// Every call names its policy, so any call can be tuned. Calls that fit a shared default
+// pass it by name, and a call that differs passes its own. See docs/decision-log.md.
 export type GitHubRequestPolicy = {
   timeoutMs: number;
   retryDelaysMs: readonly number[];
   shouldRetry: (error: unknown) => boolean;
 };
 
+const GH_READ_TIMEOUT_MS = 15_000;
+const GH_READ_RETRY_DELAYS_MS = [2_000, 5_000] as const;
+
+// Reads are safe to repeat, so retry any transient failure.
+export const defaultReadPolicy: GitHubRequestPolicy = {
+  timeoutMs: GH_READ_TIMEOUT_MS,
+  retryDelaysMs: GH_READ_RETRY_DELAYS_MS,
+  shouldRetry: isTransientGitHubError,
+};
+
 export function githubClient(
   token = process.env.GH_TOKEN,
   requestFetch = fetch,
-  wait?: Parameters<typeof githubRetry>[1],
+  wait?: Wait,
 ) {
   if (!token) {
     throw new PhaseError('GitHub token unavailable');

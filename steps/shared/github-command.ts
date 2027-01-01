@@ -3,8 +3,13 @@ import { mkdir, readdir, rm } from 'node:fs/promises';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import type { GitHubRequestPolicy } from './github-client.ts';
-import { githubRetry } from './github.ts';
+import { githubRetry, type Wait } from './github.ts';
 import { PhaseError } from './run-phase.ts';
+
+// GNU timeout prints this when it signals the command, so it separates a real expiry from the command's own exit 124.
+const TIMEOUT_SENT_TERM_REGEX = /^timeout: sending signal TERM to command /m;
+// Git and gh print the HTTP status of a rejected request. Capture 4xx codes.
+const HTTP_CLIENT_ERROR_REGEX = /(?:HTTP (?:error: )?|requested URL returned error: )(4\d{2})\b/i;
 
 export function githubCommand(
   command: 'git' | 'gh',
@@ -52,13 +57,13 @@ export function githubCommand(
   const signalCode = result.signal ? constants.signals[result.signal] : 0;
   const status = result.status ?? (signalCode ? 128 + signalCode : 1);
   if (status === 124 || status === 137) {
-    const expired = /^timeout: sending signal TERM to command /m.test(result.stderr ?? '');
+    const expired = TIMEOUT_SENT_TERM_REGEX.test(result.stderr ?? '');
     throw expired ? new PhaseError('GitHub temporarily unavailable', 75) : new PhaseError('GitHub request failed', status);
   }
 
   // Git and gh may include private URLs and response data in their stderr.
   const stderr = result.output?.[3] ?? '';
-  const clientStatus = stderr.match(/(?:HTTP (?:error: )?|requested URL returned error: )(4\d{2})\b/i)?.[1];
+  const clientStatus = stderr.match(HTTP_CLIENT_ERROR_REGEX)?.[1];
   if (clientStatus === '408') {
     throw new PhaseError('GitHub temporarily unavailable', 75);
   }
@@ -77,7 +82,7 @@ export async function cloneRepository(
   repository: string,
   destination: string,
   args: string[] = [],
-  wait?: Parameters<typeof githubRetry>[1],
+  wait?: Wait,
   policy?: GitHubRequestPolicy,
 ) {
   await mkdir(destination, { recursive: true });

@@ -6,9 +6,12 @@ export {
   githubRetry,
   isTransientGitHubError,
 } from './github-retry.ts';
+export type { Wait } from './github-retry.ts';
+export { defaultReadPolicy } from './github-client.ts';
 
 const GIT_COMMIT_SHA_REGEX = /^[a-f\d]{40}$/i;
 const ISSUE_NUMBER_REGEX   = /^[1-9]\d*$/;
+const REPOSITORY_REGEX     = /^[a-z\d-]+\/[a-z\d_.-]+$/i;
 
 export function isGitCommitSha(value: unknown): value is string {
   return typeof value === 'string' && GIT_COMMIT_SHA_REGEX.test(value);
@@ -20,7 +23,7 @@ export function isIssueNumber(value: string) {
 
 export function repositoryParts(repository: string) {
   const [owner, repo] = repository.split('/');
-  if (!/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(repository)) {
+  if (!REPOSITORY_REGEX.test(repository)) {
     throw new PhaseError('Invalid task repository');
   }
   return {
