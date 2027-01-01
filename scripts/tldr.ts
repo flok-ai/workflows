@@ -6,7 +6,12 @@ const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 // Only messages created by this module are safe to log.
 export class TldrError extends Error {}
 
-export async function generateTldr(title: string, body: string, apiKey: string, signal?: AbortSignal) {
+export async function generateTldr(
+  title: string,
+  body: string,
+  apiKey: string,
+  signal?: AbortSignal,
+) {
   const { TLDR_MODEL, TLDR_REGION } = process.env;
   if (!TLDR_MODEL || TLDR_MODEL.length > 100 || !TLDR_REGION || !apiKey) {
     throw new TldrError('missing or invalid configuration');
@@ -71,7 +76,12 @@ export async function generateTldr(title: string, body: string, apiKey: string, 
   };
 }
 
-export async function summarizeContext(title: string, body: unknown, label: string, signal?: AbortSignal) {
+export async function summarizeContext(
+  title: string,
+  body: unknown,
+  label: string,
+  signal?: AbortSignal,
+) {
   try {
     if (body !== null && typeof body !== 'string') {
       throw new TldrError('invalid GitHub response body');

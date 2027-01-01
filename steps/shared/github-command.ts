@@ -6,7 +6,12 @@ import type { GitHubRequestPolicy } from './github-client.ts';
 import { githubRetry } from './github.ts';
 import { PhaseError } from './run-phase.ts';
 
-export function githubCommand(command: 'git' | 'gh', args: string[], cwd?: string, timeoutMs?: number) {
+export function githubCommand(
+  command: 'git' | 'gh',
+  args: string[],
+  cwd?: string,
+  timeoutMs?: number,
+) {
   const clone = command === 'gh' && args[0] === 'repo' && args[1] === 'clone';
   const override = clone ? process.env.GITHUB_CLONE_TIMEOUT : process.env.GITHUB_GIT_TIMEOUT;
   const defaultTimeoutMs = timeoutMs ?? (clone ? 180_000 : 60_000);

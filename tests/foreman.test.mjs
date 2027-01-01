@@ -44,7 +44,12 @@ function mockForeman(t, extraEnv = {}) {
   };
 }
 
-async function assertRegistration(t, extraEnv, expectedFields, responses = {}) {
+async function assertRegistration(
+  t,
+  extraEnv,
+  expectedFields,
+  responses = {},
+) {
   const { write, warn } = mockForeman(t, extraEnv);
   const runId = 'e06b544d-c52e-42ad-9f2f-f98289199492';
   const fetch = t.mock.method(globalThis, 'fetch', async (url) => {

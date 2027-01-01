@@ -55,7 +55,11 @@ function fixture(t) {
   };
 }
 
-function comment(login, state, body) {
+function comment(
+  login,
+  state,
+  body,
+) {
   return {
     user: { login },
     state,

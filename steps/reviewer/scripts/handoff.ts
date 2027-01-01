@@ -47,7 +47,11 @@ async function readPullRequest(workspace: string) {
   };
 }
 
-function createReviewBody(verdict: ReviewVerdict, headCommit: string, reviewText: string) {
+function createReviewBody(
+  verdict: ReviewVerdict,
+  headCommit: string,
+  reviewText: string,
+) {
   return '## Verdict\n\n' + REVIEW_VERDICT_LABELS[verdict] + ', reviewed at ' + headCommit + '\n\n' + reviewText;
 }
 

@@ -23,7 +23,12 @@ type Artifact = {
 
 export class PlanError extends Error {}
 
-async function request(service: PlanService, url: string, init: RequestInit, operation: string) {
+async function request(
+  service: PlanService,
+  url: string,
+  init: RequestInit,
+  operation: string,
+) {
   let response: Response;
   try {
     response = await (service.fetch ?? fetch)(url, {

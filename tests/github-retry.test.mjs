@@ -41,7 +41,11 @@ function fixture(t) {
       force: true,
     });
   });
-  const write = (name, contents, options) => writeFileSync(join(directory, name), contents, options);
+  const write = (
+    name,
+    contents,
+    options,
+  ) => writeFileSync(join(directory, name), contents, options);
   const read = (name) => readFileSync(join(directory, name), 'utf8');
   const calls = (name) => read(name + '.calls').trim().split('\n').filter(Boolean);
 
@@ -384,7 +388,11 @@ function mockCoder(t, remoteHead) {
   return env;
 }
 
-function coderTransport(t, env, respond) {
+function coderTransport(
+  t,
+  env,
+  respond,
+) {
   const calls = [];
   const delays = [];
   const errors = t.mock.method(console, 'error', () => {});

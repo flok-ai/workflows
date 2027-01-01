@@ -3,7 +3,11 @@ import { join } from 'node:path';
 import { reportStep } from './report-step.ts';
 import { PhaseError, runPhase } from './run-phase.ts';
 
-export async function postStep(workspace: string, exitCode: number, role?: string) {
+export async function postStep(
+  workspace: string,
+  exitCode: number,
+  role?: string,
+) {
   const startedAt = await readFile(join(workspace, '.step-started-at'), 'utf8').catch(() => '');
   if (!Number.isFinite(Date.parse(startedAt.trim()))) {
     throw new PhaseError('Step start timestamp unavailable');

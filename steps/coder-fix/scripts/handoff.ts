@@ -4,7 +4,11 @@ import { githubCommand, localGit } from '../../shared/github-command.ts';
 import { githubAttempt, githubClient, githubRetry, pullNumber, repositoryParts } from '../../shared/github.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
-async function fixTarget(client: ReturnType<typeof githubClient>, repository: string, pull_number: number) {
+async function fixTarget(
+  client: ReturnType<typeof githubClient>,
+  repository: string,
+  pull_number: number,
+) {
   const repo = repositoryParts(repository);
   const { data: pr } = await githubRetry(() => githubAttempt((signal) => client.rest.pulls.get({
     ...repo,
@@ -24,7 +28,11 @@ async function fixTarget(client: ReturnType<typeof githubClient>, repository: st
   return head;
 }
 
-function fixCommit(checkout: string, prBranch: string, prHead: string) {
+function fixCommit(
+  checkout: string,
+  prBranch: string,
+  prHead: string,
+) {
   if (localGit(checkout, ['branch', '--show-current']) !== prBranch) {
     throw new PhaseError('Checkout does not match the PR head branch');
   }

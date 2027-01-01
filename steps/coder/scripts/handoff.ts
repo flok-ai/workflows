@@ -6,7 +6,12 @@ import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
 type Wait = Parameters<typeof githubRetry>[1];
 
-async function pushTaskBranch(checkout: string, ref: string, taskHead: string, wait?: Wait) {
+async function pushTaskBranch(
+  checkout: string,
+  ref: string,
+  taskHead: string,
+  wait?: Wait,
+) {
   const remoteHead = () => githubCommand('git', [
     'ls-remote',
     '--heads',

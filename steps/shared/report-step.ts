@@ -6,7 +6,12 @@ import { platformServices } from './platform-services.ts';
 const transcriptPath = '/workspace/transcript.json';
 const contentType = 'application/json';
 
-async function platformRequest(path: string, method: string, body: object, timeout: number) {
+async function platformRequest(
+  path: string,
+  method: string,
+  body: object,
+  timeout: number,
+) {
   const token = (await platformServices.readToken()).trim();
   return fetch(platformServices.baseUrl + '/api' + path, {
     method,
@@ -131,7 +136,11 @@ function detectStopSignal(conversation: unknown) {
   return null;
 }
 
-export async function reportStep(startedAt: string, exitCode: number, role?: string) {
+export async function reportStep(
+  startedAt: string,
+  exitCode: number,
+  role?: string,
+) {
   const finishedAt = new Date().toISOString();
   // Five operations at 4s each plus a 1s Git read fit the 30s termination grace period.
   const timeout = exitCode === 143 ? 4000 : 60_000;

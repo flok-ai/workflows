@@ -3,7 +3,12 @@ import { readFile } from 'node:fs/promises';
 // The caller can log these messages without exposing upstream error details.
 export class GitHubLookupError extends Error {}
 
-async function fetchJson(url: string, init: RequestInit, operation: string, signal?: AbortSignal) {
+async function fetchJson(
+  url: string,
+  init: RequestInit,
+  operation: string,
+  signal?: AbortSignal,
+) {
   const timeout = AbortSignal.timeout(10_000);
   try {
     const response = await fetch(url, {
@@ -59,7 +64,11 @@ export async function fetchGitHubContext(
   }, operation, signal);
 }
 
-export async function fetchGitHubIssue(repository: string, issueNumber: number, brokerUrl: string | undefined) {
+export async function fetchGitHubIssue(
+  repository: string,
+  issueNumber: number,
+  brokerUrl: string | undefined,
+) {
   if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
     throw new GitHubLookupError('broker configuration failed');
   }

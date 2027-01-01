@@ -5,7 +5,11 @@ import { summarizeContext } from './tldr.ts';
 
 const pullRequestUrl = /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)$/;
 
-async function readPullRequestContext(repository: string, number: string, brokerUrl: string | undefined) {
+async function readPullRequestContext(
+  repository: string,
+  number: string,
+  brokerUrl: string | undefined,
+) {
   try {
     // Share one deadline across the broker, GitHub and gateway to leave time for reporting.
     const signal = AbortSignal.timeout(20_000);

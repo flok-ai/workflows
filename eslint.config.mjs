@@ -4,6 +4,7 @@ import {
 } from 'eslint/config';
 import stylistic from '@stylistic/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
+import paramsOnSeparateLines from './eslint-rules/params-on-separate-lines.mjs';
 import yml from 'eslint-plugin-yml';
 
 export default defineConfig([
@@ -35,9 +36,13 @@ export default defineConfig([
       'tests/**/*.ts',
       '**/*.mjs',
     ],
-    plugins: { '@stylistic': stylistic },
+    plugins: {
+      '@stylistic': stylistic,
+      local: { rules: { 'params-on-separate-lines': paramsOnSeparateLines } },
+    },
     rules: {
       curly: ['error', 'all'],
+      'local/params-on-separate-lines': 'error',
       '@stylistic/no-trailing-spaces': 'error',
       '@stylistic/brace-style': ['error', '1tbs'],
       '@stylistic/indent': ['error', 2],

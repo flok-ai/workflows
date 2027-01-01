@@ -73,7 +73,11 @@ export function githubClient(
         },
       }), policy);
     },
-    query<T>(query: string, variables: Parameters<typeof octokit.graphql>[1], policy: GitHubRequestPolicy) {
+    query<T>(
+      query: string,
+      variables: Parameters<typeof octokit.graphql>[1],
+      policy: GitHubRequestPolicy,
+    ) {
       return run((signal) => octokit.graphql<T>(query, {
         ...variables,
         request: { signal },
