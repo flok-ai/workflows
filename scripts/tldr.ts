@@ -90,7 +90,9 @@ export async function summarizeContext(
       .catch(() => {
         throw new TldrError('gateway key mount failed');
       });
-    return await generateTldr(title, body ?? '', key.trim(), signal);
+    return await generateTldr(
+      title, body ?? '', key.trim(), signal,
+    );
   } catch (error) {
     const timeout = error instanceof Error && error.name === 'TimeoutError';
     const reason = error instanceof TldrError ? error.message : 'gateway request or response' + (timeout ? ' timed out' : ' failed');

@@ -65,14 +65,20 @@ export async function coderFixHandoff(
     throw new PhaseError('PR reply must be non-empty');
   }
   const pull_number = pullNumber(repository, prUrl);
-  const head = await fixTarget(client, repository, pull_number);
+  const head = await fixTarget(
+    client, repository, pull_number,
+  );
   const checkout = join(workspace, 'repository');
-  const commit = fixCommit(checkout, head.ref, head.sha);
-  await githubRetry(() => githubCommand('git', [
-    'push',
-    'origin',
-    commit + ':refs/heads/' + head.ref,
-  ], checkout));
+  const commit = fixCommit(
+    checkout, head.ref, head.sha,
+  );
+  await githubRetry(() => githubCommand(
+    'git', [
+      'push',
+      'origin',
+      commit + ':refs/heads/' + head.ref,
+    ], checkout,
+  ));
 
   // A lost response can hide a successful comment. Send this write once.
   await githubAttempt((signal) => client.rest.issues.createComment({

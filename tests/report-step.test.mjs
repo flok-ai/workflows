@@ -15,44 +15,52 @@ function mockReport(t, {
   failedExport = false, exported = transcript, summary, branch, assessment, request, startFile,
 }) {
   let tokenReads = 0;
-  const goose = t.mock.method(childProcess, 'execFileSync', (command) => {
-    if (command === 'git') {
-      if (branch === undefined) {
-        throw new Error('No checkout');
+  const goose = t.mock.method(
+    childProcess, 'execFileSync', (command) => {
+      if (command === 'git') {
+        if (branch === undefined) {
+          throw new Error('No checkout');
+        }
+        return branch;
       }
-      return branch;
-    }
-    if (failedExport) {
-      throw new Error(sasUrl);
-    }
-  });
-  t.mock.method(fs, 'readFile', async (path) => {
-    if (path === '/workspace/.step-started-at') {
-      if (startFile === undefined) {
-        throw new Error('No recorded start time');
+      if (failedExport) {
+        throw new Error(sasUrl);
       }
-      return startFile;
-    }
-    if (path === '/workspace/summary.md') {
-      if (summary === undefined) {
-        throw new Error('No summary');
+    },
+  );
+  t.mock.method(
+    fs, 'readFile', async (path) => {
+      if (path === '/workspace/.step-started-at') {
+        if (startFile === undefined) {
+          throw new Error('No recorded start time');
+        }
+        return startFile;
       }
-      return summary;
-    }
-    if (path === '/workspace/assessment.json') {
-      if (assessment === undefined) {
-        throw new Error('No assessment');
+      if (path === '/workspace/summary.md') {
+        if (summary === undefined) {
+          throw new Error('No summary');
+        }
+        return summary;
       }
-      return assessment;
-    }
-    if (path === '/workspace/transcript.json') {
-      return exported;
-    }
-    assert.equal(path, '/var/run/secrets/platform-services/token');
-    return 'token-' + ++tokenReads;
-  });
-  const fetch = t.mock.method(globalThis, 'fetch', request);
-  const log = t.mock.method(console, 'log', () => {});
+      if (path === '/workspace/assessment.json') {
+        if (assessment === undefined) {
+          throw new Error('No assessment');
+        }
+        return assessment;
+      }
+      if (path === '/workspace/transcript.json') {
+        return exported;
+      }
+      assert.equal(path, '/var/run/secrets/platform-services/token');
+      return 'token-' + ++tokenReads;
+    },
+  );
+  const fetch = t.mock.method(
+    globalThis, 'fetch', request,
+  );
+  const log = t.mock.method(
+    console, 'log', () => {},
+  );
   const timeout = t.mock.method(AbortSignal, 'timeout');
   syncBuiltinESMExports();
   t.after(() => {
@@ -74,7 +82,9 @@ test('shared post uses the recorded start time and preserves role and exit code'
     branch: 'agent/7-test-retry\n',
     request: async () => Response.json({}),
   });
-  await postStep('/workspace', 143, 'coder');
+  await postStep(
+    '/workspace', 143, 'coder',
+  );
   const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
   assert.equal(body.startedAt, startedAt);
   assert.equal(body.exitCode, 143);
@@ -413,7 +423,9 @@ for (const [
       branch,
       request: async () => new Response(null, { status: 200 }),
     });
-    await reportStep(startedAt, 1, 'coder');
+    await reportStep(
+      startedAt, 1, 'coder',
+    );
     const [
       command,
       args,
@@ -440,7 +452,9 @@ for (const role of [
       branch: 'main',
       request: async () => new Response(null, { status: 200 }),
     });
-    await reportStep(startedAt, 0, role);
+    await reportStep(
+      startedAt, 0, role,
+    );
     const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
     assert.equal(body.summary, 'Unclear or unresolved: verification pending');
     assert.equal(Object.hasOwn(body, 'branch'), false);
@@ -455,7 +469,9 @@ test('coder TERM report retains summary and branch', async (t) => {
     branch: 'agent/53-step-summaries\n',
     request: async () => new Response(null, { status: 200 }),
   });
-  await reportStep(startedAt, 143, 'coder');
+  await reportStep(
+    startedAt, 143, 'coder',
+  );
   const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
   assert.equal(body.summary, 'Unclear or unresolved: tests interrupted');
   assert.equal(body.branch, 'agent/53-step-summaries');
@@ -483,7 +499,9 @@ test('planner sends a valid version 1 assessment and drops unknown fields', asyn
     ...validAssessment,
     size: 'medium',
   }));
-  await reportStep(startedAt, 0, 'planner');
+  await reportStep(
+    startedAt, 0, 'planner',
+  );
   const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
   assert.deepEqual(body.assessment, validAssessment);
 });
@@ -567,7 +585,9 @@ for (const [
 ] of invalidAssessments) {
   test('planner omits an invalid assessment: ' + label, async (t) => {
     const { fetch, log } = mockAssessment(t, JSON.stringify(assessment));
-    await reportStep(startedAt, 0, 'planner');
+    await reportStep(
+      startedAt, 0, 'planner',
+    );
     const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
     assert.equal(Object.hasOwn(body, 'assessment'), false);
     assert.equal(body.exitCode, 0);
@@ -577,14 +597,18 @@ for (const [
 
 test('planner omits an assessment that is not JSON', async (t) => {
   const { fetch, log } = mockAssessment(t, '{');
-  await reportStep(startedAt, 0, 'planner');
+  await reportStep(
+    startedAt, 0, 'planner',
+  );
   assert.equal(Object.hasOwn(JSON.parse(fetch.mock.calls[0].arguments[1].body), 'assessment'), false);
   assert.ok(log.mock.calls.some(({ arguments: args }) => args[0] === 'Assessment omitted: not valid JSON'));
 });
 
 test('planner without an assessment file still reports and logs why', async (t) => {
   const { fetch, log } = mockAssessment(t, undefined);
-  await reportStep(startedAt, 1, 'planner');
+  await reportStep(
+    startedAt, 1, 'planner',
+  );
   const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
   assert.equal(Object.hasOwn(body, 'assessment'), false);
   assert.equal(body.exitCode, 1);
@@ -599,7 +623,9 @@ for (const role of [
 ]) {
   test((role ?? 'unnamed') + ' role never sends an assessment', async (t) => {
     const { fetch, goose } = mockAssessment(t, JSON.stringify(validAssessment));
-    await reportStep(startedAt, 0, role);
+    await reportStep(
+      startedAt, 0, role,
+    );
     assert.equal(Object.hasOwn(JSON.parse(fetch.mock.calls[0].arguments[1].body), 'assessment'), false);
     assert.equal(goose.mock.calls.length > 0, true);
   });
@@ -610,7 +636,9 @@ test('planner truncates a rationale over 1000 characters and keeps the estimate'
     ...validAssessment,
     rationale: 'x'.repeat(1500),
   }));
-  await reportStep(startedAt, 0, 'planner');
+  await reportStep(
+    startedAt, 0, 'planner',
+  );
   const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
   assert.deepEqual(body.assessment, {
     ...validAssessment,

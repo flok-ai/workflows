@@ -4,7 +4,6 @@ import {
 } from 'eslint/config';
 import stylistic from '@stylistic/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
-import paramsOnSeparateLines from './eslint-rules/params-on-separate-lines.mjs';
 import yml from 'eslint-plugin-yml';
 
 export default defineConfig([
@@ -36,13 +35,9 @@ export default defineConfig([
       'tests/**/*.ts',
       '**/*.mjs',
     ],
-    plugins: {
-      '@stylistic': stylistic,
-      local: { rules: { 'params-on-separate-lines': paramsOnSeparateLines } },
-    },
+    plugins: { '@stylistic': stylistic },
     rules: {
       curly: ['error', 'all'],
-      'local/params-on-separate-lines': 'error',
       '@stylistic/no-trailing-spaces': 'error',
       '@stylistic/brace-style': ['error', '1tbs'],
       '@stylistic/indent': ['error', 2],
@@ -97,6 +92,8 @@ export default defineConfig([
         },
       ],
       '@stylistic/comma-dangle': ['error', 'always-multiline'],
+      // Put 3+ parameters or arguments on separate lines, in definitions and calls.
+      '@stylistic/function-paren-newline': ['error', { minItems: 3 }],
     },
   },
 ]);

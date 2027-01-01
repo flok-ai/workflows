@@ -28,14 +28,18 @@ export async function coderFixSetup(
   const pull_number = pullNumber(repository, prUrl);
   await flok.downloadPlan(planService, join(workspace, 'plan.md'));
   console.log('Plan downloaded and verified');
-  await writeIssue(client, repository, issue, join(workspace, 'issue.json'));
+  await writeIssue(
+    client, repository, issue, join(workspace, 'issue.json'),
+  );
   const checkout = join(workspace, 'repository');
   await cloneRepository(repository, checkout);
-  await githubRetry(() => githubCommand('gh', [
-    'pr',
-    'checkout',
-    prUrl,
-  ], checkout));
+  await githubRetry(() => githubCommand(
+    'gh', [
+      'pr',
+      'checkout',
+      prUrl,
+    ], checkout,
+  ));
 
   const reviews = await githubRetry(() => githubAttempt((signal) => client.paginate(client.rest.pulls.listReviews, {
     ...repo,

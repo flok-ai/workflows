@@ -29,10 +29,8 @@ export function githubClient(
     request: { fetch: requestFetch },
   });
 
-  function run<T>(
-    request: (signal: AbortSignal) => Promise<T>,
-    policy: GitHubRequestPolicy,
-  ) {
+  function run<T>(request: (signal: AbortSignal) => Promise<T>,
+    policy: GitHubRequestPolicy) {
     return githubRetry(
       () => githubAttempt(request, policy.timeoutMs),
       wait,

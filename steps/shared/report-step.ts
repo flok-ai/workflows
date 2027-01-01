@@ -26,10 +26,12 @@ async function platformRequest(
 }
 
 async function uploadTranscript(transcript: Buffer<ArrayBuffer>, timeout: number) {
-  const registered = await platformRequest('/artifacts', 'POST', {
-    name: 'transcript',
-    contentType,
-  }, timeout);
+  const registered = await platformRequest(
+    '/artifacts', 'POST', {
+      name: 'transcript',
+      contentType,
+    }, timeout,
+  );
   if (!registered.ok) {
     throw new Error('Artifact registration failed');
   }
@@ -47,11 +49,13 @@ async function uploadTranscript(transcript: Buffer<ArrayBuffer>, timeout: number
   if (!uploaded.ok) {
     throw new Error('Blob upload failed');
   }
-  const confirmed = await platformRequest('/artifacts/' + encodeURIComponent(id), 'PUT', {
-    state: 'uploaded',
-    sizeBytes: transcript.byteLength,
-    sha256: createHash('sha256').update(transcript).digest('hex'),
-  }, timeout);
+  const confirmed = await platformRequest(
+    '/artifacts/' + encodeURIComponent(id), 'PUT', {
+      state: 'uploaded',
+      sizeBytes: transcript.byteLength,
+      sha256: createHash('sha256').update(transcript).digest('hex'),
+    }, timeout,
+  );
   if (!confirmed.ok) {
     throw new Error('Artifact confirmation failed');
   }
@@ -153,17 +157,19 @@ export async function reportStep(
   let branch = null;
   if (role === 'coder') {
     try {
-      branch = execFileSync('git', ['branch', '--show-current'], {
-        cwd: '/workspace/repository',
-        encoding: 'utf8',
-        stdio: [
-          'ignore',
-          'pipe',
-          'ignore',
-        ],
-        timeout: 1000,
-        killSignal: 'SIGKILL',
-      }).trim() || null;
+      branch = execFileSync(
+        'git', ['branch', '--show-current'], {
+          cwd: '/workspace/repository',
+          encoding: 'utf8',
+          stdio: [
+            'ignore',
+            'pipe',
+            'ignore',
+          ],
+          timeout: 1000,
+          killSignal: 'SIGKILL',
+        },
+      ).trim() || null;
     } catch {
       // A failure before cloning or a detached HEAD has no branch to report.
     }
@@ -189,20 +195,22 @@ export async function reportStep(
   let usage = null;
   let stopSignal = null;
   try {
-    execFileSync('goose', [
-      'session',
-      'export',
-      '--name',
-      'step',
-      '--format',
-      'json',
-      '-o',
-      transcriptPath,
-    ], {
-      stdio: 'ignore',
-      timeout,
-      killSignal: 'SIGKILL',
-    });
+    execFileSync(
+      'goose', [
+        'session',
+        'export',
+        '--name',
+        'step',
+        '--format',
+        'json',
+        '-o',
+        transcriptPath,
+      ], {
+        stdio: 'ignore',
+        timeout,
+        killSignal: 'SIGKILL',
+      },
+    );
     const exported = await readFile(transcriptPath);
     const session = JSON.parse(exported.toString('utf8'));
     const tokens = session.accumulated_usage;
@@ -228,16 +236,18 @@ export async function reportStep(
   }
 
   try {
-    const response = await platformRequest('/steps/report', 'POST', {
-      startedAt,
-      finishedAt,
-      exitCode,
-      usage,
-      stopSignal,
-      summary,
-      ...(role === 'coder' ? { branch } : {}),
-      ...(assessment ? { assessment } : {}),
-    }, timeout);
+    const response = await platformRequest(
+      '/steps/report', 'POST', {
+        startedAt,
+        finishedAt,
+        exitCode,
+        usage,
+        stopSignal,
+        summary,
+        ...(role === 'coder' ? { branch } : {}),
+        ...(assessment ? { assessment } : {}),
+      }, timeout,
+    );
     if (response.status === 200 || response.status === 409) {
       console.log('Step report recorded');
     } else {

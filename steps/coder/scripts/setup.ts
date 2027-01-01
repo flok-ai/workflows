@@ -18,12 +18,16 @@ export async function coderSetup(
 ) {
   await flok.downloadPlan(options.planService ?? platformServices, join(workspace, 'plan.md'));
   console.log('Plan downloaded and verified');
-  await writeIssue(client, repository, issue, join(workspace, 'issue.json'), options.wait);
-  await cloneRepository(repository, join(workspace, 'repository'), [
-    '--',
-    '--branch',
-    'main',
-  ], options.wait);
+  await writeIssue(
+    client, repository, issue, join(workspace, 'issue.json'), options.wait,
+  );
+  await cloneRepository(
+    repository, join(workspace, 'repository'), [
+      '--',
+      '--branch',
+      'main',
+    ], options.wait,
+  );
 }
 
 if (import.meta.main) {

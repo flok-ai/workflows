@@ -36,58 +36,64 @@ function mockReviewer(t) {
     connectionError,
     wait,
   } = {}) {
-    return githubClient('ghs_fixture', async (url, init) => {
-      const endpoint = new URL(url).pathname;
-      const headers = new Headers(init.headers);
-      calls.push({
-        endpoint,
-        method: init.method,
-        authorization: headers.get('authorization'),
-        accept: headers.get('accept'),
-        body: init.body ? JSON.parse(init.body) : undefined,
-      });
-      if (endpoint === '/graphql') {
-        return Response.json({
-          data: {
-            repository: {
-              issue: {
-                number: 7,
-                body: 'Fixture body',
-                title: 'Fixture issue',
-                url: 'https://github.com/example/repo/issues/7',
-                comments: { nodes: [] },
+    return githubClient(
+      'ghs_fixture', async (url, init) => {
+        const endpoint = new URL(url).pathname;
+        const headers = new Headers(init.headers);
+        calls.push({
+          endpoint,
+          method: init.method,
+          authorization: headers.get('authorization'),
+          accept: headers.get('accept'),
+          body: init.body ? JSON.parse(init.body) : undefined,
+        });
+        if (endpoint === '/graphql') {
+          return Response.json({
+            data: {
+              repository: {
+                issue: {
+                  number: 7,
+                  body: 'Fixture body',
+                  title: 'Fixture issue',
+                  url: 'https://github.com/example/repo/issues/7',
+                  comments: { nodes: [] },
+                },
               },
             },
-          },
-        });
-      }
-      if (endpoint.endsWith('/pulls/42')) {
-        return Response.json({
-          number: pr.number,
-          base: { sha: baseCommit },
-          head: { sha: liveHead },
-        });
-      }
-      if (connectionError && calls.length === 1 && endpoint.endsWith('/reviews')) {
-        throw new TypeError('fetch failed', { cause: { code: connectionError } });
-      }
-      if (status !== 200 || endpoint.endsWith('/reviews')) {
-        return Response.json({ message: 'private-test-response' }, { status });
-      }
-      return new Response(diff, { headers: { 'Content-Type': 'text/plain' } });
-    }, wait);
+          });
+        }
+        if (endpoint.endsWith('/pulls/42')) {
+          return Response.json({
+            number: pr.number,
+            base: { sha: baseCommit },
+            head: { sha: liveHead },
+          });
+        }
+        if (connectionError && calls.length === 1 && endpoint.endsWith('/reviews')) {
+          throw new TypeError('fetch failed', { cause: { code: connectionError } });
+        }
+        if (status !== 200 || endpoint.endsWith('/reviews')) {
+          return Response.json({ message: 'private-test-response' }, { status });
+        }
+        return new Response(diff, { headers: { 'Content-Type': 'text/plain' } });
+      }, wait,
+    );
   }
   return {
     calls,
     read,
     write,
-    setup: (options) => reviewerSetup({
-      workspace: directory,
-      repository,
-      issue: '7',
-      prUrl,
-    }, client(options), planService),
-    handoff: (options) => reviewerHandoff(directory, repository, client(options)),
+    setup: (options) => reviewerSetup(
+      {
+        workspace: directory,
+        repository,
+        issue: '7',
+        prUrl,
+      }, client(options), planService,
+    ),
+    handoff: (options) => reviewerHandoff(
+      directory, repository, client(options),
+    ),
   };
 }
 

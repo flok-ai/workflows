@@ -40,7 +40,9 @@ export async function plannerSetup(
 ) {
   try {
     const repo = repositoryParts(repository);
-    const github = client ?? githubClient(undefined, undefined, wait);
+    const github = client ?? githubClient(
+      undefined, undefined, wait,
+    );
     if (!/^[1-9]\d*$/.test(issue)) {
       throw new PhaseError('Invalid task issue number');
     }
@@ -56,16 +58,20 @@ export async function plannerSetup(
       throw new PhaseError('Precondition failed: task branch already exists: ' + branches, 78);
     }
 
-    await prepare(() => cloneRepository(repository, join(workspace, 'repository'), [
-      '--',
-      '--branch',
-      'main',
-    ], wait, {
-      timeoutMs: GH_CLONE_TIMEOUT_MS,
-      retryDelaysMs: GH_CLONE_RETRY_DELAYS_MS,
-      shouldRetry: isTransientGitHubError,
-    }), 'planner checkout clone failed');
-    await prepare(() => writeIssue(github, repository, issue, join(workspace, 'issue.json'), readPolicy), 'planner issue lookup failed');
+    await prepare(() => cloneRepository(
+      repository, join(workspace, 'repository'), [
+        '--',
+        '--branch',
+        'main',
+      ], wait, {
+        timeoutMs: GH_CLONE_TIMEOUT_MS,
+        retryDelaysMs: GH_CLONE_RETRY_DELAYS_MS,
+        shouldRetry: isTransientGitHubError,
+      },
+    ), 'planner checkout clone failed');
+    await prepare(() => writeIssue(
+      github, repository, issue, join(workspace, 'issue.json'), readPolicy,
+    ), 'planner issue lookup failed');
   } catch (error) {
     const failure = error instanceof PhaseError ? error : new PhaseError('Planner setup failed');
     // The main container prints this file after consuming the init result.

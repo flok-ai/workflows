@@ -6,15 +6,17 @@ import { githubClient } from '../steps/shared/github-client.ts';
 test('githubClient waits for the configured delay and uses a fresh signal for the retry', async () => {
   const signals: Array<AbortSignal | undefined | null> = [];
   const delays: number[] = [];
-  const github = githubClient('ghs_fixture', async (_url, init) => {
-    signals.push(init?.signal);
-    if (signals.length === 1) {
-      throw new TypeError('fetch failed', { cause: { code: 'EAI_AGAIN' } });
-    }
-    return Response.json({ id: 1 }, { status: 201 });
-  }, async (delay) => {
-    delays.push(delay);
-  });
+  const github = githubClient(
+    'ghs_fixture', async (_url, init) => {
+      signals.push(init?.signal);
+      if (signals.length === 1) {
+        throw new TypeError('fetch failed', { cause: { code: 'EAI_AGAIN' } });
+      }
+      return Response.json({ id: 1 }, { status: 201 });
+    }, async (delay) => {
+      delays.push(delay);
+    },
+  );
 
   const result = await github.createReview({
     owner: 'example',

@@ -13,13 +13,17 @@ async function readPullRequestContext(
   try {
     // Share one deadline across the broker, GitHub and gateway to leave time for reporting.
     const signal = AbortSignal.timeout(20_000);
-    const pr = await fetchGitHubContext(repository + '/pulls/' + number, brokerUrl, 'GitHub pull request lookup', signal);
+    const pr = await fetchGitHubContext(
+      repository + '/pulls/' + number, brokerUrl, 'GitHub pull request lookup', signal,
+    );
     if (String(pr?.number) !== number || typeof pr.title !== 'string' || !pr.title.trim()) {
       throw new GitHubLookupError('invalid GitHub pull request title or number');
     }
     return {
       title: pr.title.slice(0, 256).toWellFormed(),
-      ...await summarizeContext(pr.title, pr.body, 'Pull request', signal),
+      ...await summarizeContext(
+        pr.title, pr.body, 'Pull request', signal,
+      ),
     };
   } catch (error) {
     const reason = error instanceof GitHubLookupError ? error.message : 'GitHub pull request lookup failed';
@@ -119,7 +123,9 @@ export async function reportRun(env: NodeJS.ProcessEnv) {
     if (!token) {
       throw new Error('Empty platform-services token');
     }
-    const pullRequest = match ? await readPullRequestContext(match[1], match[2], GH_TOKEN_BROKER_URL) : undefined;
+    const pullRequest = match ? await readPullRequestContext(
+      match[1], match[2], GH_TOKEN_BROKER_URL,
+    ) : undefined;
     const response = await fetch('http://platform-services.platform.svc.cluster.local/api/runs/report', {
       method: 'POST',
       headers: {

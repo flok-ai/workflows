@@ -55,7 +55,9 @@ function registration() {
 }
 
 test('uploadPlan registers, uploads the measured bytes, and confirms the artifact', async (t) => {
-  const env = await fixture(t, registration(), new Response(null, { status: 201 }), Response.json(artifact));
+  const env = await fixture(
+    t, registration(), new Response(null, { status: 201 }), Response.json(artifact),
+  );
   await writeFile(env.path, plan);
   await flok.uploadPlan(env.service, env.path);
   const [
@@ -101,22 +103,28 @@ test('uploadPlan rejects empty and oversized files before registering', async (t
 });
 
 test('uploadPlan fails when Blob Storage succeeds but confirmation stays pending', async (t) => {
-  const env = await fixture(t, registration(), new Response(null, { status: 201 }), Response.json({ state: 'pending' }));
+  const env = await fixture(
+    t, registration(), new Response(null, { status: 201 }), Response.json({ state: 'pending' }),
+  );
   await writeFile(env.path, plan);
   await assert.rejects(flok.uploadPlan(env.service, env.path), /Plan confirmation did not mark the artifact uploaded/);
   assert.equal(env.calls.length, 3);
 });
 
 test('uploadPlan suppresses signed URLs and skips confirmation on upload failure', async (t) => {
-  const env = await fixture(t, registration(), new Error('Failure at ' + blobUrl));
+  const env = await fixture(
+    t, registration(), new Error('Failure at ' + blobUrl),
+  );
   await writeFile(env.path, plan);
   await assert.rejects(flok.uploadPlan(env.service, env.path), { message: 'Plan upload failed' });
   assert.equal(env.calls.length, 2);
 });
 
 test('downloadPlan writes only the verified uploaded plan', async (t) => {
-  const env = await fixture(t, Response.json({ artifacts: [{ name: 'transcript' }, artifact] }),
-    Response.json({ url: blobUrl }), new Response(plan));
+  const env = await fixture(
+    t, Response.json({ artifacts: [{ name: 'transcript' }, artifact] }),
+    Response.json({ url: blobUrl }), new Response(plan),
+  );
   await flok.downloadPlan(env.service, env.path);
   assert.deepEqual(await readFile(env.path), plan);
   assert.deepEqual(env.calls.map((call) => call.url), [
@@ -135,7 +143,9 @@ test('downloadPlan rejects duplicate uploaded plans before requesting a URL', as
 
 test('downloadPlan leaves the destination alone on size or digest mismatch', async (t) => {
   for (const bytes of [Buffer.concat([plan, plan]), Buffer.alloc(plan.length)]) {
-    const env = await fixture(t, Response.json({ artifacts: [artifact] }), Response.json({ url: blobUrl }), new Response(bytes));
+    const env = await fixture(
+      t, Response.json({ artifacts: [artifact] }), Response.json({ url: blobUrl }), new Response(bytes),
+    );
     await writeFile(env.path, 'existing plan');
     await assert.rejects(flok.downloadPlan(env.service, env.path), /Plan integrity check failed/);
     assert.equal(await readFile(env.path, 'utf8'), 'existing plan');

@@ -28,7 +28,9 @@ async function requestRegistration(body: string, token: string) {
   for (let attempt = 0; ; attempt++) {
     try {
       if (attempt > 0) {
-        await timers.setTimeout(retryDelays[attempt - 1], undefined, { signal: deadline });
+        await timers.setTimeout(
+          retryDelays[attempt - 1], undefined, { signal: deadline },
+        );
       }
       return await fetch('http://platform-services.platform.svc.cluster.local/api/runs', {
         method: 'POST',
@@ -83,8 +85,12 @@ export async function runForeman() {
       throw new ForemanRegistrationError('Platform-services token is empty');
     }
     const issue = await readIssueContext(config.repository, config.issueNumber);
-    const runId = await registerRun(config, issue, token);
-    await writeFile('/tmp/foreman-run-id', runId, { mode: 0o600 });
+    const runId = await registerRun(
+      config, issue, token,
+    );
+    await writeFile(
+      '/tmp/foreman-run-id', runId, { mode: 0o600 },
+    );
     console.log(runId);
     return 0;
   } catch (error) {

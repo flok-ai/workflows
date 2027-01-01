@@ -12,25 +12,29 @@ async function pushTaskBranch(
   taskHead: string,
   wait?: Wait,
 ) {
-  const remoteHead = () => githubCommand('git', [
-    'ls-remote',
-    '--heads',
-    'origin',
-    ref,
-  ], checkout).trimEnd();
+  const remoteHead = () => githubCommand(
+    'git', [
+      'ls-remote',
+      '--heads',
+      'origin',
+      ref,
+    ], checkout,
+  ).trimEnd();
   if (await githubRetry(remoteHead, wait)) {
     throw new PhaseError('Task branch already exists on origin');
   }
   await githubRetry((attempt) => {
     try {
       // An empty lease prevents overwriting a branch created after the precheck.
-      githubCommand('git', [
-        'push',
-        '--force-with-lease=' + ref + ':',
-        '-u',
-        'origin',
-        ref,
-      ], checkout);
+      githubCommand(
+        'git', [
+          'push',
+          '--force-with-lease=' + ref + ':',
+          '-u',
+          'origin',
+          ref,
+        ], checkout,
+      );
     } catch (error) {
       // The first push may have landed even though its response was lost.
       if (attempt === 1 || remoteHead().split(/\s/, 1)[0] !== taskHead) {
@@ -117,13 +121,17 @@ export async function coderHandoff(
     throw new PhaseError('No task commits to push');
   }
 
-  await pushTaskBranch(checkout, 'refs/heads/' + branch, taskHead, wait);
-  const url = await openTaskPullRequest(client, repo, {
-    head: branch,
-    base: 'main',
-    title,
-    body,
-  }, wait);
+  await pushTaskBranch(
+    checkout, 'refs/heads/' + branch, taskHead, wait,
+  );
+  const url = await openTaskPullRequest(
+    client, repo, {
+      head: branch,
+      base: 'main',
+      title,
+      body,
+    }, wait,
+  );
   pullNumber(repository, url);
   await writeFile(join(workspace, '.pr-url'), url + '\n');
 }

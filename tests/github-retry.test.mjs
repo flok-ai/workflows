@@ -45,7 +45,9 @@ function fixture(t) {
     name,
     contents,
     options,
-  ) => writeFileSync(join(directory, name), contents, options);
+  ) => writeFileSync(
+    join(directory, name), contents, options,
+  );
   const read = (name) => readFileSync(join(directory, name), 'utf8');
   const calls = (name) => read(name + '.calls').trim().split('\n').filter(Boolean);
 
@@ -61,7 +63,9 @@ function fixture(t) {
 
   function mock(name, script) {
     const capture = 'printf "%s\\n" "$*" >> "$TEST_DIR/' + name + '.calls"\n';
-    write(name, '#!/bin/sh\n' + capture + script, { mode: 0o700 });
+    write(
+      name, '#!/bin/sh\n' + capture + script, { mode: 0o700 },
+    );
   }
 
   function entrypoint(...args) {
@@ -69,15 +73,17 @@ function fixture(t) {
       .replace(/^phases=.*$/m, 'phases="$TEST_DIR/scripts"')
       .replace(/^post=.*$/m, 'post="$TEST_DIR/post.ts"')
       .replaceAll('/workspace/', '"$TEST_DIR"/');
-    const result = spawnSync('sh', [
-      '-s',
-      '--',
-      ...args,
-    ], {
-      input: script,
-      encoding: 'utf8',
-      timeout: 5000,
-    });
+    const result = spawnSync(
+      'sh', [
+        '-s',
+        '--',
+        ...args,
+      ], {
+        input: script,
+        encoding: 'utf8',
+        timeout: 5000,
+      },
+    );
     assert.ifError(result.error);
     assert.doesNotMatch(result.stdout + result.stderr, new RegExp(privateOutput));
     return result;
@@ -146,7 +152,9 @@ test('issue snapshots keep the exported comment shape', async (t) => {
       },
     },
   }));
-  await writeIssue(client, 'example/repo', '7', join(env.directory, 'issue.json'));
+  await writeIssue(
+    client, 'example/repo', '7', join(env.directory, 'issue.json'),
+  );
   assert.deepEqual(JSON.parse(env.read('issue.json')).comments, [
     {
       author: { login: 'someone' },
@@ -158,7 +166,9 @@ test('issue snapshots keep the exported comment shape', async (t) => {
 });
 
 test('retries a transport rejection with no HTTP response', async (t) => {
-  const errors = t.mock.method(console, 'error', () => {});
+  const errors = t.mock.method(
+    console, 'error', () => {},
+  );
   const { delays, wait } = collectDelays();
   const fakeFetch = async () => {
     if (delays.length === 0) {
@@ -208,10 +218,12 @@ test('coder setup retries SDK network failures and clears a partial clone', asyn
     });
   });
   const { delays, wait } = collectDelays();
-  await coderSetup(env.directory, 'example/repo', '7', client, {
-    planService: fixturePlanService(),
-    wait,
-  });
+  await coderSetup(
+    env.directory, 'example/repo', '7', client, {
+      planService: fixturePlanService(),
+      wait,
+    },
+  );
   assert.equal(JSON.parse(env.read('issue.json')).number, 7);
   assert.deepEqual(delays, [
     2000,
@@ -240,11 +252,15 @@ test('planner setup records the transient failure reason after four attempts', a
   const env = fixture(t);
   let calls = 0;
   const { delays, wait } = collectDelays();
-  const client = githubClient('ghs_fixture', async () => {
-    calls += 1;
-    throw dnsFailure();
-  }, wait);
-  await assert.rejects(plannerSetup(env.directory, 'example/repo', '7', client), {
+  const client = githubClient(
+    'ghs_fixture', async () => {
+      calls += 1;
+      throw dnsFailure();
+    }, wait,
+  );
+  await assert.rejects(plannerSetup(
+    env.directory, 'example/repo', '7', client,
+  ), {
     exitCode: 75,
     message: 'GitHub unavailable: task branch check failed',
   });
@@ -265,7 +281,9 @@ test('planner setup records exit 78 when a task branch is already present', asyn
     return Response.json([{ ref: 'refs/heads/' + taskBranch }]);
   });
   const reason = 'Precondition failed: task branch already exists: ' + taskBranch;
-  await assert.rejects(plannerSetup(env.directory, 'example/repo', '7', client), {
+  await assert.rejects(plannerSetup(
+    env.directory, 'example/repo', '7', client,
+  ), {
     exitCode: 78,
     message: reason,
   });
@@ -284,7 +302,9 @@ test('the entrypoint forwards the init status and reason to the main phase and p
   assert.equal(env.entrypoint('init').status, 0);
   assert.equal(env.read('.setup-result'), '75\n');
   const run = env.entrypoint('run');
-  assert.equal(run.status, 75, run.stderr);
+  assert.equal(
+    run.status, 75, run.stderr,
+  );
   assert.equal(run.stdout, 'Post received 75\n');
   assert.equal(run.stderr, reason);
 });
@@ -295,7 +315,9 @@ test('the entrypoint dispatches a TypeScript phase and passes its status to post
   env.write('scripts/handoff.ts', 'const status: number = 75;\nprocess.exitCode = status;\n');
   env.write('post.ts', 'console.log("Post received " + process.argv[2]);\n');
   const result = env.entrypoint('run');
-  assert.equal(result.status, 75, result.stderr);
+  assert.equal(
+    result.status, 75, result.stderr,
+  );
   assert.equal(result.stdout, 'Post received 75\n');
   assert.equal(result.stderr, '');
 });
@@ -351,7 +373,9 @@ test('clone stops after two transient failures', async (t) => {
   const env = fixture(t);
   env.mock('gh', 'printf "%s\\n" "HTTP 503: ' + privateOutput + '" >&2\nexit 1');
   const { delays, wait } = collectDelays();
-  await assert.rejects(cloneRepository('example/repo', join(env.directory, 'repository'), [], wait), { exitCode: 75 });
+  await assert.rejects(cloneRepository(
+    'example/repo', join(env.directory, 'repository'), [], wait,
+  ), { exitCode: 75 });
   assert.equal(env.calls('gh').length, 2);
   assert.deepEqual(delays, [2000]);
 });
@@ -395,7 +419,9 @@ function coderTransport(
 ) {
   const calls = [];
   const delays = [];
-  const errors = t.mock.method(console, 'error', () => {});
+  const errors = t.mock.method(
+    console, 'error', () => {},
+  );
   const client = githubClient('ghs_fixture', async (url, init) => {
     const call = {
       url: new URL(url),
@@ -409,9 +435,11 @@ function coderTransport(
     calls,
     delays,
     errors,
-    run: () => coderHandoff(env.directory, 'example/repo', '7', client, async (milliseconds) => {
-      delays.push(milliseconds);
-    }),
+    run: () => coderHandoff(
+      env.directory, 'example/repo', '7', client, async (milliseconds) => {
+        delays.push(milliseconds);
+      },
+    ),
   };
 }
 
@@ -428,9 +456,11 @@ function existingPr(repoId = 51) {
 
 test('coder recovers a successful push and reuses a PR after their responses are lost', async (t) => {
   const env = mockCoder(t, taskHead);
-  const github = coderTransport(t, env, ({ method }) => method === 'POST'
-    ? Response.json({ message: privateOutput }, { status: 502 })
-    : Response.json([existingPr(52), existingPr()]));
+  const github = coderTransport(
+    t, env, ({ method }) => method === 'POST'
+      ? Response.json({ message: privateOutput }, { status: 502 })
+      : Response.json([existingPr(52), existingPr()]),
+  );
 
   await github.run();
   assert.equal(env.read('.pr-url'), prUrl + '\n');
@@ -458,7 +488,9 @@ test('coder recovers a successful push and reuses a PR after their responses are
 
 test('coder stops if another branch already holds a different commit', async (t) => {
   const env = mockCoder(t, 'c'.repeat(40));
-  const github = coderTransport(t, env, () => assert.fail('Unexpected GitHub request'));
+  const github = coderTransport(
+    t, env, () => assert.fail('Unexpected GitHub request'),
+  );
   await assert.rejects(github.run(), { exitCode: 1 });
   assert.equal(env.calls('git').filter((call) => call.startsWith('push ')).length, 2);
   assert.deepEqual(github.calls, []);
@@ -466,9 +498,11 @@ test('coder stops if another branch already holds a different commit', async (t)
 
 test('coder does not create another PR when its recovery lookup fails', async (t) => {
   const env = mockCoder(t, taskHead);
-  const github = coderTransport(t, env, () => {
-    throw new Error('connection refused: ' + privateOutput);
-  });
+  const github = coderTransport(
+    t, env, () => {
+      throw new Error('connection refused: ' + privateOutput);
+    },
+  );
   await assert.rejects(github.run(), {
     message: 'GitHub temporarily unavailable',
     exitCode: 75,
@@ -483,15 +517,17 @@ test('coder does not create another PR when its recovery lookup fails', async (t
 test('coder retries PR creation when the lookup confirms there is no PR', async (t) => {
   const env = mockCoder(t, taskHead);
   let creates = 0;
-  const github = coderTransport(t, env, ({ method }) => {
-    if (method === 'GET') {
-      return Response.json([]);
-    }
-    creates += 1;
-    return creates === 1
-      ? Response.json({ message: privateOutput }, { status: 503 })
-      : Response.json({ html_url: prUrl }, { status: 201 });
-  });
+  const github = coderTransport(
+    t, env, ({ method }) => {
+      if (method === 'GET') {
+        return Response.json([]);
+      }
+      creates += 1;
+      return creates === 1
+        ? Response.json({ message: privateOutput }, { status: 503 })
+        : Response.json({ html_url: prUrl }, { status: 201 });
+    },
+  );
   await github.run();
   assert.equal(env.read('.pr-url'), prUrl + '\n');
   assert.deepEqual(github.calls.map((call) => call.method), [

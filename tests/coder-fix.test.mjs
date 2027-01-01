@@ -32,7 +32,9 @@ function fixture(t) {
 
   function mock(name, script) {
     const capture = 'printf "%s %s\\n" ' + name + ' "$*" >> "' + trace + '"\n';
-    writeFileSync(join(workspace, name), '#!/bin/sh\n' + capture + script, { mode: 0o700 });
+    writeFileSync(
+      join(workspace, name), '#!/bin/sh\n' + capture + script, { mode: 0o700 },
+    );
   }
   function client(handle) {
     return githubClient('ghs_fixture', async (url, options) => {
@@ -92,23 +94,37 @@ test('coder-fix setup picks the last matching bot review across pages', async (t
     if (!url.searchParams.has('page')) {
       const next = new URL(url);
       next.searchParams.set('page', '2');
-      return Response.json([comment('flok-ai', 'COMMENTED', 'Older review\n' + verdict)], {
+      return Response.json([
+        comment(
+          'flok-ai', 'COMMENTED', 'Older review\n' + verdict,
+        ),
+      ], {
         headers: { link: '<' + next.href + '>; rel="next"' },
       });
     }
     return Response.json([
-      comment('flok-ai[bot]', 'COMMENTED', review),
-      comment('someone-else', 'COMMENTED', verdict),
-      comment('flok-ai[bot]', 'CHANGES_REQUESTED', verdict),
-      comment('flok-ai[bot]', 'COMMENTED', verdict + '\n '),
+      comment(
+        'flok-ai[bot]', 'COMMENTED', review,
+      ),
+      comment(
+        'someone-else', 'COMMENTED', verdict,
+      ),
+      comment(
+        'flok-ai[bot]', 'CHANGES_REQUESTED', verdict,
+      ),
+      comment(
+        'flok-ai[bot]', 'COMMENTED', verdict + '\n ',
+      ),
     ]);
   });
-  await coderFixSetup({
-    workspace: env.workspace,
-    repository,
-    issue: '7',
-    prUrl,
-  }, client, fixturePlanService());
+  await coderFixSetup(
+    {
+      workspace: env.workspace,
+      repository,
+      issue: '7',
+      prUrl,
+    }, client, fixturePlanService(),
+  );
   assert.equal(env.read('review.md'), review);
   assert.match(env.read('commands'), /^gh repo clone example\/repo /);
   assert.match(env.read('commands'), /gh pr checkout https:\/\/github\.com\/example\/repo\/pull\/42\n$/);
@@ -152,7 +168,9 @@ function handoffFixture(t, {
         '  *) exit 99 ;;',
         'esac',
       ].join('\n'));
-      await coderFixHandoff(env.workspace, repository, prUrl, env.client(handle));
+      await coderFixHandoff(
+        env.workspace, repository, prUrl, env.client(handle),
+      );
     },
   };
 }

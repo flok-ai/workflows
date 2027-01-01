@@ -36,7 +36,9 @@ export async function reviewerSetup(
   const pull_number = pullNumber(repository, prUrl);
   await flok.downloadPlan(planService, join(workspace, 'plan.md'));
   console.log('Plan downloaded and verified');
-  await writeIssue(client, repository, issue, join(workspace, 'issue.json'), readPolicy);
+  await writeIssue(
+    client, repository, issue, join(workspace, 'issue.json'), readPolicy,
+  );
 
   const { data: pr } = await client.getPullRequest({
     ...repo,

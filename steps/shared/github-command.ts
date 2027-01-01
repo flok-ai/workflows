@@ -16,33 +16,35 @@ export function githubCommand(
   const override = clone ? process.env.GITHUB_CLONE_TIMEOUT : process.env.GITHUB_GIT_TIMEOUT;
   const defaultTimeoutMs = timeoutMs ?? (clone ? 180_000 : 60_000);
   const timeout = override || String(defaultTimeoutMs / 1_000) + 's';
-  const result = spawnSync('timeout', [
-    '--verbose',
-    '--kill-after=1s',
-    timeout,
-    // Keep timeout's diagnostics and the command's stderr on separate pipes.
-    'sh',
-    '-c',
-    'exec "$@" 2>&3 3>&-',
-    'github-command',
-    command,
-    ...args,
-  ], {
-    cwd,
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      LC_ALL: 'C',
-      GH_PROMPT_DISABLED: '1',
-      GIT_TERMINAL_PROMPT: '0',
+  const result = spawnSync(
+    'timeout', [
+      '--verbose',
+      '--kill-after=1s',
+      timeout,
+      // Keep timeout's diagnostics and the command's stderr on separate pipes.
+      'sh',
+      '-c',
+      'exec "$@" 2>&3 3>&-',
+      'github-command',
+      command,
+      ...args,
+    ], {
+      cwd,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        LC_ALL: 'C',
+        GH_PROMPT_DISABLED: '1',
+        GIT_TERMINAL_PROMPT: '0',
+      },
+      stdio: [
+        'ignore',
+        'pipe',
+        'pipe',
+        'pipe',
+      ],
     },
-    stdio: [
-      'ignore',
-      'pipe',
-      'pipe',
-      'pipe',
-    ],
-  });
+  );
   if (result.status === 0) {
     return result.stdout;
   }
@@ -82,31 +84,37 @@ export async function cloneRepository(
   if ((await readdir(destination)).length) {
     throw new PhaseError('GitHub clone destination is not empty');
   }
-  await githubRetry(async (attempt) => {
-    if (attempt > 1) {
+  await githubRetry(
+    async (attempt) => {
+      if (attempt > 1) {
       // The planner's checkout directory is a mounted volume.
-      for (const entry of await readdir(destination)) {
-        await rm(join(destination, entry), {
-          recursive: true,
-          force: true,
-        });
+        for (const entry of await readdir(destination)) {
+          await rm(join(destination, entry), {
+            recursive: true,
+            force: true,
+          });
+        }
       }
-    }
-    githubCommand('gh', [
-      'repo',
-      'clone',
-      repository,
-      destination,
-      ...args,
-    ], undefined, policy?.timeoutMs);
-  }, wait, policy?.retryDelaysMs ?? [2_000], policy?.shouldRetry);
+      githubCommand(
+        'gh', [
+          'repo',
+          'clone',
+          repository,
+          destination,
+          ...args,
+        ], undefined, policy?.timeoutMs,
+      );
+    }, wait, policy?.retryDelaysMs ?? [2_000], policy?.shouldRetry,
+  );
 }
 
 export function localGit(cwd: string, args: string[]) {
-  const result = spawnSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-  });
+  const result = spawnSync(
+    'git', args, {
+      cwd,
+      encoding: 'utf8',
+    },
+  );
   if (result.status !== 0) {
     throw new PhaseError('Could not read the task checkout', result.status || 1);
   }

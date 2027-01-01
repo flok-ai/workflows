@@ -35,10 +35,12 @@ async function exchangeBrokerToken(brokerUrl: string, signal?: AbortSignal) {
     throw new GitHubLookupError('broker token mount failed');
   }
 
-  const credentials = await fetchJson(brokerUrl, {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + token },
-  }, 'broker exchange', signal);
+  const credentials = await fetchJson(
+    brokerUrl, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token },
+    }, 'broker exchange', signal,
+  );
   if (typeof credentials?.token !== 'string' || !credentials.token) {
     throw new GitHubLookupError('invalid broker exchange response');
   }
@@ -56,12 +58,14 @@ export async function fetchGitHubContext(
   }
 
   const token = await exchangeBrokerToken(brokerUrl, signal);
-  return await fetchJson('https://api.github.com/repos/' + path, {
-    headers: {
-      Authorization: 'Bearer ' + token,
-      Accept: 'application/vnd.github+json',
-    },
-  }, operation, signal);
+  return await fetchJson(
+    'https://api.github.com/repos/' + path, {
+      headers: {
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/vnd.github+json',
+      },
+    }, operation, signal,
+  );
 }
 
 export async function fetchGitHubIssue(
@@ -73,7 +77,9 @@ export async function fetchGitHubIssue(
     throw new GitHubLookupError('broker configuration failed');
   }
 
-  const issue = await fetchGitHubContext(repository + '/issues/' + issueNumber, brokerUrl, 'GitHub issue lookup');
+  const issue = await fetchGitHubContext(
+    repository + '/issues/' + issueNumber, brokerUrl, 'GitHub issue lookup',
+  );
   if (issue?.number !== issueNumber || issue.pull_request) {
     throw new GitHubLookupError('GitHub response did not contain the requested issue');
   }

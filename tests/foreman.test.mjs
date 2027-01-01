@@ -22,21 +22,33 @@ const requiredEnv = {
 };
 
 function mockForeman(t, extraEnv = {}) {
-  t.mock.property(process, 'env', {
-    ...requiredEnv,
-    ...extraEnv,
-  });
-  t.mock.method(fs, 'readFile', async () => 'test-token');
-  const write = t.mock.method(fs, 'writeFile', async () => {});
+  t.mock.property(
+    process, 'env', {
+      ...requiredEnv,
+      ...extraEnv,
+    },
+  );
+  t.mock.method(
+    fs, 'readFile', async () => 'test-token',
+  );
+  const write = t.mock.method(
+    fs, 'writeFile', async () => {},
+  );
   syncBuiltinESMExports();
   t.after(() => {
     t.mock.restoreAll();
     syncBuiltinESMExports();
   });
 
-  t.mock.method(console, 'log', () => {});
-  const warn = t.mock.method(console, 'warn', () => {});
-  const error = t.mock.method(console, 'error', () => {});
+  t.mock.method(
+    console, 'log', () => {},
+  );
+  const warn = t.mock.method(
+    console, 'warn', () => {},
+  );
+  const error = t.mock.method(
+    console, 'error', () => {},
+  );
   return {
     write,
     warn,
@@ -52,13 +64,15 @@ async function assertRegistration(
 ) {
   const { write, warn } = mockForeman(t, extraEnv);
   const runId = 'e06b544d-c52e-42ad-9f2f-f98289199492';
-  const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
-    if (url === registrationUrl) {
-      return Response.json({ runId }, { status: 201 });
-    }
-    assert.ok(Object.hasOwn(responses, url), 'Unexpected request: ' + url);
-    return responses[url];
-  });
+  const fetch = t.mock.method(
+    globalThis, 'fetch', async (url) => {
+      if (url === registrationUrl) {
+        return Response.json({ runId }, { status: 201 });
+      }
+      assert.ok(Object.hasOwn(responses, url), 'Unexpected request: ' + url);
+      return responses[url];
+    },
+  );
   assert.equal(await runForeman(), 0);
   assert.deepEqual(write.mock.calls[0].arguments, [
     '/tmp/foreman-run-id',
@@ -90,7 +104,9 @@ async function assertRegistration(
 }
 
 test('Foreman omits provenance when no values are supplied', async (t) => {
-  await assertRegistration(t, {}, {});
+  await assertRegistration(
+    t, {}, {},
+  );
 });
 
 test('Foreman config rejects an out-of-range issue number and an invalid turn cap', () => {
@@ -124,24 +140,26 @@ function issueResponses() {
 }
 
 test('Foreman sends an EU-pinned summary with the original title and body hash', async (t) => {
-  const { requests, warnings } = await assertRegistration(t, summaryEnv, {
-    issue: {
-      title,
-      tldr: 'Implement the feature. Run the tests.',
-      tldrModel: summaryEnv.TLDR_MODEL,
-      tldrSourceHash: createHash('sha256').update(title + '\n' + body).digest('hex'),
+  const { requests, warnings } = await assertRegistration(
+    t, summaryEnv, {
+      issue: {
+        title,
+        tldr: 'Implement the feature. Run the tests.',
+        tldrModel: summaryEnv.TLDR_MODEL,
+        tldrSourceHash: createHash('sha256').update(title + '\n' + body).digest('hex'),
+      },
+    }, {
+      ...issueResponses(),
+      [gatewayUrl]: Response.json({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: { content: 'Implement the feature. Run the tests. This sentence must be discarded.' },
+          },
+        ],
+      }),
     },
-  }, {
-    ...issueResponses(),
-    [gatewayUrl]: Response.json({
-      choices: [
-        {
-          finish_reason: 'stop',
-          message: { content: 'Implement the feature. Run the tests. This sentence must be discarded.' },
-        },
-      ],
-    }),
-  });
+  );
   assert.deepEqual(warnings, []);
   assert.equal(requests[0][1].headers.Authorization, 'Bearer test-token');
   assert.equal(requests[0][1].method, 'POST');
@@ -160,65 +178,73 @@ test('Foreman sends an EU-pinned summary with the original title and body hash',
 });
 
 test('Foreman registers with the title when the gateway fails', async (t) => {
-  const { warnings } = await assertRegistration(t, summaryEnv, {
-    issue: {
-      title,
-      tldr: null,
-      tldrModel: null,
-      tldrSourceHash: null,
+  const { warnings } = await assertRegistration(
+    t, summaryEnv, {
+      issue: {
+        title,
+        tldr: null,
+        tldrModel: null,
+        tldrSourceHash: null,
+      },
+    }, {
+      ...issueResponses(),
+      [gatewayUrl]: new Response('private response body', { status: 503 }),
     },
-  }, {
-    ...issueResponses(),
-    [gatewayUrl]: new Response('private response body', { status: 503 }),
-  });
+  );
   assert.deepEqual(warnings, ['Issue TL;DR unavailable: gateway returned HTTP 503']);
 });
 
 test('Foreman caps a long summary before registering the run', async (t) => {
-  const { warnings } = await assertRegistration(t, summaryEnv, {
-    issue: {
-      title,
-      tldr: 'a'.repeat(499) + '…',
-      tldrModel: summaryEnv.TLDR_MODEL,
-      tldrSourceHash: createHash('sha256').update(title + '\n' + body).digest('hex'),
+  const { warnings } = await assertRegistration(
+    t, summaryEnv, {
+      issue: {
+        title,
+        tldr: 'a'.repeat(499) + '…',
+        tldrModel: summaryEnv.TLDR_MODEL,
+        tldrSourceHash: createHash('sha256').update(title + '\n' + body).digest('hex'),
+      },
+    }, {
+      ...issueResponses(),
+      [gatewayUrl]: Response.json({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: { content: 'a'.repeat(600) + '.' },
+          },
+        ],
+      }),
     },
-  }, {
-    ...issueResponses(),
-    [gatewayUrl]: Response.json({
-      choices: [
-        {
-          finish_reason: 'stop',
-          message: { content: 'a'.repeat(600) + '.' },
-        },
-      ],
-    }),
-  });
+  );
   assert.deepEqual(warnings, []);
 });
 
 test('Foreman omits issue context when the broker denies access', async (t) => {
-  const { warnings } = await assertRegistration(t, summaryEnv, {}, {
-    [brokerUrl]: new Response(null, { status: 403 }),
-  });
+  const { warnings } = await assertRegistration(
+    t, summaryEnv, {}, {
+      [brokerUrl]: new Response(null, { status: 403 }),
+    },
+  );
   assert.deepEqual(warnings, ['Issue context unavailable: broker exchange (HTTP 403) failed']);
 });
 
 test('Foreman sends the workflows version and numeric turn caps', async (t) => {
-  await assertRegistration(t, {
-    WORKFLOWS_VERSION: 'v0.3.1-2-g1a2b3c4-dirty',
-    PLANNER_MAX_TURNS: '60',
-    CODER_MAX_TURNS: '150',
-    REVIEWER_MAX_TURNS: '50',
-    CODER_FIX_MAX_TURNS: '100',
-  }, {
-    workflowsVersion: 'v0.3.1-2-g1a2b3c4-dirty',
-    stepTurnCaps: {
-      planner: 60,
-      coder: 150,
-      reviewer: 50,
-      'coder-fix': 100,
+  await assertRegistration(
+    t, {
+      WORKFLOWS_VERSION: 'v0.3.1-2-g1a2b3c4-dirty',
+      PLANNER_MAX_TURNS: '60',
+      CODER_MAX_TURNS: '150',
+      REVIEWER_MAX_TURNS: '50',
+      CODER_FIX_MAX_TURNS: '100',
+    }, {
+      workflowsVersion: 'v0.3.1-2-g1a2b3c4-dirty',
+      stepTurnCaps: {
+        planner: 60,
+        coder: 150,
+        reviewer: 50,
+        'coder-fix': 100,
+      },
     },
-  });
+  );
 });
 
 function connectionError(code) {
@@ -237,16 +263,18 @@ function retryMessages(warn) {
 test('Foreman retries pre-connection failures and writes the run ID on success', async (t) => {
   const { write, warn } = mockForeman(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const fetch = t.mock.method(globalThis, 'fetch', async () => {
-    switch (fetch.mock.callCount()) {
-      case 0:
-        throw connectionError('ECONNREFUSED');
-      case 1:
-        throw connectionError('UND_ERR_CONNECT_TIMEOUT');
-      default:
-        return Response.json({ runId: 'registered-run' }, { status: 201 });
-    }
-  });
+  const fetch = t.mock.method(
+    globalThis, 'fetch', async () => {
+      switch (fetch.mock.callCount()) {
+        case 0:
+          throw connectionError('ECONNREFUSED');
+        case 1:
+          throw connectionError('UND_ERR_CONNECT_TIMEOUT');
+        default:
+          return Response.json({ runId: 'registered-run' }, { status: 201 });
+      }
+    },
+  );
 
   const result = runForeman();
   await setImmediate();
@@ -272,9 +300,11 @@ test('Foreman stops after four retries and logs the final connection error', asy
     write, warn, error,
   } = mockForeman(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const fetch = t.mock.method(globalThis, 'fetch', async () => {
-    throw connectionError('ENOTFOUND');
-  });
+  const fetch = t.mock.method(
+    globalThis, 'fetch', async () => {
+      throw connectionError('ENOTFOUND');
+    },
+  );
 
   const result = runForeman();
   for (const delay of [
@@ -298,10 +328,14 @@ test('Foreman stops backoff when the registration deadline expires', async (t) =
   const { error } = mockForeman(t);
   const deadline = new AbortController();
   const timeout = AbortSignal.timeout;
-  t.mock.method(AbortSignal, 'timeout', (ms) => ms === 120_000 ? deadline.signal : timeout(ms));
-  const fetch = t.mock.method(globalThis, 'fetch', async () => {
-    throw connectionError('EAI_AGAIN');
-  });
+  t.mock.method(
+    AbortSignal, 'timeout', (ms) => ms === 120_000 ? deadline.signal : timeout(ms),
+  );
+  const fetch = t.mock.method(
+    globalThis, 'fetch', async () => {
+      throw connectionError('EAI_AGAIN');
+    },
+  );
 
   const result = runForeman();
   await setImmediate();
@@ -339,9 +373,11 @@ for (const [
   ]) {
   test('Foreman does not retry after ' + description, async (t) => {
     const { error } = mockForeman(t);
-    const fetch = t.mock.method(globalThis, 'fetch', async () => {
-      throw requestError;
-    });
+    const fetch = t.mock.method(
+      globalThis, 'fetch', async () => {
+        throw requestError;
+      },
+    );
     assert.equal(await runForeman(), 1);
     assert.equal(fetch.mock.callCount(), 1);
     assert.deepEqual(error.mock.calls[0].arguments, [expected]);
@@ -350,7 +386,9 @@ for (const [
 
 test('Foreman logs only the HTTP status after a failed registration response', async (t) => {
   const { error } = mockForeman(t);
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('private response body', { status: 503 }));
+  const fetch = t.mock.method(
+    globalThis, 'fetch', async () => new Response('private response body', { status: 503 }),
+  );
   assert.equal(await runForeman(), 1);
   assert.equal(fetch.mock.callCount(), 1);
   assert.deepEqual(error.mock.calls[0].arguments, ['Run registration returned HTTP 503']);

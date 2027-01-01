@@ -13,11 +13,21 @@ const env = {
 };
 
 function mockReport(t, status = 200) {
-  const read = t.mock.method(fs, 'readFile', async () => 'test-token\n');
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('private response', { status }));
-  const log = t.mock.method(console, 'log', () => {});
-  const error = t.mock.method(console, 'error', () => {});
-  t.mock.method(console, 'warn', () => {});
+  const read = t.mock.method(
+    fs, 'readFile', async () => 'test-token\n',
+  );
+  const fetch = t.mock.method(
+    globalThis, 'fetch', async () => new Response('private response', { status }),
+  );
+  const log = t.mock.method(
+    console, 'log', () => {},
+  );
+  const error = t.mock.method(
+    console, 'error', () => {},
+  );
+  t.mock.method(
+    console, 'warn', () => {},
+  );
   syncBuiltinESMExports();
   t.after(() => {
     t.mock.restoreAll();
@@ -167,11 +177,13 @@ for (const scenario of [
 ]) {
   test('reports the original run outcome with PR enrichment on ' + scenario, async (t) => {
     const { fetch } = mockReport(t);
-    t.mock.property(process, 'env', {
-      ...process.env,
-      TLDR_MODEL: model,
-      TLDR_REGION: 'eu',
-    });
+    t.mock.property(
+      process, 'env', {
+        ...process.env,
+        TLDR_MODEL: model,
+        TLDR_REGION: 'eu',
+      },
+    );
     fetch.mock.mockImplementation(async (url) => {
       switch (url) {
         case brokerUrl:

@@ -70,7 +70,9 @@ export async function writeIssue(
     number,
   };
   const result = policyOrWait && typeof policyOrWait !== 'function'
-    ? await client.query<IssueResult>(issueQuery, variables, policyOrWait)
+    ? await client.query<IssueResult>(
+      issueQuery, variables, policyOrWait,
+    )
     : await githubRetry(() => githubAttempt((signal) => client.graphql<IssueResult>(issueQuery, {
       ...variables,
       request: { signal },

@@ -15,9 +15,13 @@ export async function postStep(
   if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > 255) {
     throw new PhaseError('Invalid phase exit code');
   }
-  await reportStep(startedAt.trim(), exitCode, role);
+  await reportStep(
+    startedAt.trim(), exitCode, role,
+  );
 }
 
 if (import.meta.main) {
-  await runPhase(() => postStep('/workspace', Number(process.argv[2] || '0'), process.argv[3]), 'Step post failed');
+  await runPhase(() => postStep(
+    '/workspace', Number(process.argv[2] || '0'), process.argv[3],
+  ), 'Step post failed');
 }
