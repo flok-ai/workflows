@@ -9,8 +9,11 @@
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "5.10.0",
+    "@types/node": "^26.6.12",
     "@typescript-eslint/parser": "8.76.0",
-    "eslint": "10.17.0"
+    "eslint": "10.17.0",
+    "eslint-plugin-yml": "3.10.1",
+    "yaml": "2.9.1"
   },
   "type": "module",
   "dependencies": {

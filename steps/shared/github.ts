@@ -1,40 +1,29 @@
-import { Octokit } from '@octokit/rest';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { PhaseError } from './run-phase.ts';
 
-const transportCodes = new Set([
-  'EAI_AGAIN',
-  'ENOTFOUND',
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'ETIMEDOUT',
-  'EPIPE',
-  'UND_ERR_CONNECT_TIMEOUT',
-  'UND_ERR_HEADERS_TIMEOUT',
-  'UND_ERR_BODY_TIMEOUT',
-  'UND_ERR_SOCKET',
-]);
+export { githubAttempt } from './github-attempt.ts';
+export { githubClient } from './github-client.ts';
+export {
+  githubRetry,
+  isTransientGitHubError,
+} from './github-retry.ts';
+export type { Wait } from './github-retry.ts';
+export { defaultReadPolicy } from './github-client.ts';
 
-type RequestFailure = {
-  status?: number;
-  code?: string;
-  cause?: RequestFailure;
-};
+const GIT_COMMIT_SHA_REGEX = /^[a-f\d]{40}$/i;
+const ISSUE_NUMBER_REGEX   = /^[1-9]\d*$/;
+const REPOSITORY_REGEX     = /^[a-z\d-]+\/[a-z\d_.-]+$/i;
 
-export function githubClient(token = process.env.GH_TOKEN, requestFetch = fetch) {
-  if (!token) {
-    throw new PhaseError('GitHub token unavailable');
-  }
-  return new Octokit({
-    auth: token,
-    log: { error: () => {} },
-    request: { fetch: requestFetch },
-  });
+export function isGitCommitSha(value: unknown): value is string {
+  return typeof value === 'string' && GIT_COMMIT_SHA_REGEX.test(value);
+}
+
+export function isIssueNumber(value: string) {
+  return ISSUE_NUMBER_REGEX.test(value);
 }
 
 export function repositoryParts(repository: string) {
   const [owner, repo] = repository.split('/');
-  if (!/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(repository)) {
+  if (!REPOSITORY_REGEX.test(repository)) {
     throw new PhaseError('Invalid task repository');
   }
   return {
@@ -52,73 +41,4 @@ export function pullNumber(repository: string, value: string) {
     throw new PhaseError('Expected a pull request URL for the task repository');
   }
   return number;
-}
-
-function requestSignal() {
-  const duration = process.env.GITHUB_ATTEMPT_TIMEOUT ?? '15s';
-  const match = duration.match(/^(\d+(?:\.\d*)?|\.\d+)([smhd]?)$/);
-  const multipliers = {
-    '': 1000,
-    s: 1000,
-    m: 60_000,
-    h: 3_600_000,
-    d: 86_400_000,
-  };
-  if (!match) {
-    throw new PhaseError('Invalid GitHub attempt timeout');
-  }
-  const milliseconds = Math.ceil(Number(match[1]) * multipliers[match[2] as keyof typeof multipliers]);
-  if (milliseconds > 2_147_483_647) {
-    throw new PhaseError('Invalid GitHub attempt timeout');
-  }
-  return milliseconds === 0 ? new AbortController().signal : AbortSignal.timeout(milliseconds);
-}
-
-export async function githubAttempt<T>(operation: (signal: AbortSignal) => Promise<T>) {
-  const signal = requestSignal();
-  try {
-    return await operation(signal);
-  } catch (error) {
-    if (error instanceof PhaseError) {
-      throw error;
-    }
-    const failure = error as RequestFailure | null;
-    const status = failure?.status;
-    if (signal.aborted || status === 408 || (status !== undefined && status >= 500 && status <= 599)) {
-      throw new PhaseError('GitHub temporarily unavailable', 75);
-    }
-    if (typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 499) {
-      throw new PhaseError('GitHub request returned HTTP ' + status);
-    }
-    // Node fetch puts DNS and socket codes in cause. SDK wrappers may add a layer.
-    const causes = [
-      failure?.code,
-      failure?.cause?.code,
-      failure?.cause?.cause?.code,
-    ];
-    if (causes.some((code) => code !== undefined && transportCodes.has(code))) {
-      throw new PhaseError('GitHub temporarily unavailable', 75);
-    }
-    throw new PhaseError('GitHub request failed');
-  }
-}
-
-export async function githubRetry<T>(
-  operation: (attempt: number) => Promise<T> | T,
-  wait: (milliseconds: number) => Promise<void> = sleep,
-  maxAttempts = 3,
-) {
-  const delays = [2000, 5000].slice(0, maxAttempts - 1);
-  for (const [index, delay] of delays.entries()) {
-    try {
-      return await operation(index + 1);
-    } catch (error) {
-      if (!(error instanceof PhaseError) || error.exitCode !== 75) {
-        throw error;
-      }
-      console.error('GitHub request failed, retrying in ' + delay / 1000 + ' s');
-      await wait(delay);
-    }
-  }
-  return await operation(delays.length + 1);
 }

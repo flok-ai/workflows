@@ -1,10 +1,16 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { githubAttempt, githubClient, githubRetry, pullNumber, repositoryParts } from '../../shared/github.ts';
+import { defaultReadPolicy, githubClient, pullNumber, repositoryParts } from '../../shared/github.ts';
 import * as flok from '../../shared/index.ts';
 import { writeIssue } from '../../shared/issue.ts';
 import { platformServices } from '../../shared/platform-services.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
+import {
+  DIFF_FILE,
+  ISSUE_FILE,
+  PLAN_FILE,
+  PR_SNAPSHOT_FILE,
+} from './workspace-files.ts';
 
 type Task = {
   workspace: string;
@@ -13,6 +19,59 @@ type Task = {
   prUrl: string;
 };
 
+type GitHubClient = ReturnType<typeof githubClient>;
+type Repo = ReturnType<typeof repositoryParts>;
+
+type PullRequestSnapshot = {
+  number: number;
+  baseRefOid: string;
+  headRefOid: string;
+};
+
+type PullRequestResponse = Awaited<ReturnType<GitHubClient['getPullRequest']>>['data'];
+
+function toPullRequestSnapshot(pr: PullRequestResponse, expectedNumber: number): PullRequestSnapshot {
+  const baseRefOid = pr.base?.sha;
+  const headRefOid = pr.head?.sha;
+  if (pr.number !== expectedNumber || !baseRefOid || !headRefOid) {
+    throw new PhaseError('GitHub returned incomplete pull request metadata');
+  }
+  return {
+    number: pr.number,
+    baseRefOid,
+    headRefOid,
+  };
+}
+
+async function fetchPullRequestSnapshot(
+  client: GitHubClient,
+  repo: Repo,
+  pull_number: number,
+) {
+  const { data: pr } = await client.getPullRequest({
+    ...repo,
+    pull_number,
+  }, defaultReadPolicy);
+  return toPullRequestSnapshot(pr, pull_number);
+}
+
+async function fetchDiffBetweenCommits(
+  client: GitHubClient,
+  repo: Repo,
+  baseRefOid: string,
+  headRefOid: string,
+) {
+  const { data: diff } = await client.compareCommits({
+    ...repo,
+    base: baseRefOid,
+    head: headRefOid,
+  }, defaultReadPolicy);
+  if (typeof diff !== 'string') {
+    throw new PhaseError('GitHub did not return a diff');
+  }
+  return diff;
+}
+
 export async function reviewerSetup(
   {
     workspace,
@@ -20,45 +79,30 @@ export async function reviewerSetup(
     issue,
     prUrl,
   }: Task,
-  client: ReturnType<typeof githubClient>,
+  client: GitHubClient,
   planService: Parameters<typeof flok.downloadPlan>[0] = platformServices,
 ) {
-  const repo = repositoryParts(repository);
+  const repo        = repositoryParts(repository);
   const pull_number = pullNumber(repository, prUrl);
-  await flok.downloadPlan(planService, join(workspace, 'plan.md'));
-  console.log('Plan downloaded and verified');
-  await writeIssue(client, repository, issue, join(workspace, 'issue.json'));
+  const planPath    = join(workspace, PLAN_FILE);
+  const issuePath   = join(workspace, ISSUE_FILE);
 
-  const { data: pr } = await githubRetry(() => githubAttempt((signal) => client.rest.pulls.get({
-    ...repo,
-    pull_number,
-    request: { signal },
-  })));
-  const baseRefOid = pr.base?.sha;
-  const headRefOid = pr.head?.sha;
-  if (pr.number !== pull_number || !baseRefOid || !headRefOid) {
-    throw new PhaseError('GitHub returned incomplete pull request metadata');
-  }
-  await writeFile(join(workspace, '.review-pr.json'), JSON.stringify({
-    number: pr.number,
-    baseRefOid,
-    headRefOid,
-  }) + '\n');
+  await flok.downloadPlan(planService, planPath);
+  console.log('Plan downloaded and verified');
+  await writeIssue(
+    client, repository, issue, issuePath, defaultReadPolicy,
+  );
+
+  const snapshot = await fetchPullRequestSnapshot(
+    client, repo, pull_number,
+  );
+  await writeFile(join(workspace, PR_SNAPSHOT_FILE), JSON.stringify(snapshot) + '\n');
 
   // Compare the captured commits so a push during setup cannot change the diff.
-  const { data: diff } = await githubRetry(() => githubAttempt((signal) => client.request(
-    'GET /repos/{owner}/{repo}/compare/{basehead}',
-    {
-      ...repo,
-      basehead: baseRefOid + '...' + headRefOid,
-      headers: { accept: 'application/vnd.github.diff' },
-      request: { signal },
-    },
-  )));
-  if (typeof diff !== 'string') {
-    throw new PhaseError('GitHub did not return a diff');
-  }
-  await writeFile(join(workspace, 'pr.diff'), diff);
+  const diff = await fetchDiffBetweenCommits(
+    client, repo, snapshot.baseRefOid, snapshot.headRefOid,
+  );
+  await writeFile(join(workspace, DIFF_FILE), diff);
 }
 
 if (import.meta.main) {

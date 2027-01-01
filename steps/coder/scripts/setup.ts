@@ -1,10 +1,23 @@
 import { join } from 'node:path';
 import { cloneRepository } from '../../shared/github-command.ts';
-import { githubClient, githubRetry } from '../../shared/github.ts';
+import { defaultReadPolicy, githubClient, isTransientGitHubError } from '../../shared/github.ts';
 import * as flok from '../../shared/index.ts';
 import { writeIssue } from '../../shared/issue.ts';
 import { platformServices } from '../../shared/platform-services.ts';
 import { runPhase } from '../../shared/run-phase.ts';
+
+const PLAN_FILE            = 'plan.md';
+const ISSUE_FILE           = 'issue.json';
+const REPOSITORY_DIRECTORY = 'repository';
+
+const GH_CLONE_TIMEOUT_MS = 180_000;
+const GH_CLONE_RETRY_DELAYS_MS = [2_000] as const;
+
+const clonePolicy = {
+  timeoutMs: GH_CLONE_TIMEOUT_MS,
+  retryDelaysMs: GH_CLONE_RETRY_DELAYS_MS,
+  shouldRetry: isTransientGitHubError,
+};
 
 export async function coderSetup(
   workspace: string,
@@ -13,17 +26,21 @@ export async function coderSetup(
   client: ReturnType<typeof githubClient>,
   options: {
     planService?: Parameters<typeof flok.downloadPlan>[0];
-    wait?: Parameters<typeof githubRetry>[1];
+    wait?: Parameters<typeof cloneRepository>[3];
   } = {},
 ) {
-  await flok.downloadPlan(options.planService ?? platformServices, join(workspace, 'plan.md'));
+  await flok.downloadPlan(options.planService ?? platformServices, join(workspace, PLAN_FILE));
   console.log('Plan downloaded and verified');
-  await writeIssue(client, repository, issue, join(workspace, 'issue.json'), options.wait);
-  await cloneRepository(repository, join(workspace, 'repository'), [
-    '--',
-    '--branch',
-    'main',
-  ], options.wait);
+  await writeIssue(
+    client, repository, issue, join(workspace, ISSUE_FILE), defaultReadPolicy,
+  );
+  await cloneRepository(
+    repository, join(workspace, REPOSITORY_DIRECTORY), [
+      '--',
+      '--branch',
+      'main',
+    ], options.wait, clonePolicy,
+  );
 }
 
 if (import.meta.main) {

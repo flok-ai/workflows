@@ -1,17 +1,39 @@
-import { defineConfig } from 'eslint/config';
+import {
+  defineConfig,
+  globalIgnores,
+} from 'eslint/config';
 import stylistic from '@stylistic/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
+import yml from 'eslint-plugin-yml';
 
 export default defineConfig([
+  globalIgnores([
+    'builds/',
+    'node_modules/',
+    'tmp/',
+    'tmp-manifests/',
+  ]),
+  // Syntax errors in any YAML file fail the lint, including step contracts.
+  ...yml.configs.recommended,
   {
-    files: ['scripts/**/*.ts', 'steps/**/*.ts'],
+    files: ['**/*.yaml', '**/*.yml'],
+    // Bare keys like `workflow_dispatch:` are idiomatic in GitHub Actions.
+    rules: { 'yml/no-empty-mapping-value': 'off' },
+  },
+  {
+    files: [
+      'scripts/**/*.ts',
+      'steps/**/*.ts',
+      'tests/**/*.ts',
+    ],
     languageOptions: { parser: tsParser },
   },
   {
     files: [
       'scripts/**/*.ts',
       'steps/**/*.ts',
-      '*.mjs',
+      'tests/**/*.ts',
+      '**/*.mjs',
     ],
     plugins: { '@stylistic': stylistic },
     rules: {
@@ -70,6 +92,8 @@ export default defineConfig([
         },
       ],
       '@stylistic/comma-dangle': ['error', 'always-multiline'],
+      // Put 3+ parameters or arguments on separate lines, in definitions and calls.
+      '@stylistic/function-paren-newline': ['error', { minItems: 3 }],
     },
   },
 ]);

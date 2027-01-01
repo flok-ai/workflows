@@ -29,6 +29,7 @@ flok is an MVP. Use best practice where it's foundational; elsewhere, prefer wha
 - **Simplest design first.** Each added component, step, container or layer of indirection names the concrete problem it solves and what it costs.
 - **Standard pattern first.** Before adding a mechanism, check whether the tool's standard pattern covers it. If the current structure needs a workaround for each new need, propose changing the structure.
 - **Rules are choices, not constraints.** When an existing rule or earlier decision blocks a simple design, name it and ask the human developer whether it still applies. Don't design around it.
+- **Keep the reason, not only the rule.** A decision in [docs/decision-log.md](docs/decision-log.md) holds for its reasoning. A change that keeps the reasoning is not a reversal. Read the reason before calling a change one, and record the reasoning when a decision is made.
 - **Copying is fine.** A frozen or self-contained copy beats shared plumbing that's hard to follow.
 - **Is it worth it?** Ask before working on anything off the critical path.
 - **Plain words.** Define a term before using it, and pick terms from [docs/vocabulary.md](docs/vocabulary.md). Keep the original question in view during long design discussions.
@@ -36,8 +37,12 @@ flok is an MVP. Use best practice where it's foundational; elsewhere, prefer wha
 ## TypeScript and JavaScript style
 
 - Always use braces for conditional and loop bodies.
+- Align the `=` in a run of three or more consecutive single-line `const` declarations. Don't normalise the extra spaces; no lint rule enforces or forbids them.
+- Prefer small, descriptively named helpers and named constants (including regexes) over inline expressions, even when the code gets longer.
+- Definitions and calls with three or more parameters or arguments break after `(` and before `)` (`@stylistic/function-paren-newline`). `npm run lint:fix` applies it.
 - Put properties on separate lines in multi-property objects and types; expand longer arrays for review. Preserve short, simple lists.
 - Error classes, log messages and exit codes: [docs/error-naming.md](docs/error-naming.md).
+- `npm run lint` also checks YAML syntax in every `.yaml`/`.yml` file, including step `contract.yaml` files. A plain value cannot start with a backtick, `@` or other YAML indicators; quote it or use `>-`.
 - Run `npm ci` to install tooling, `npm run lint` to check, and `npm run lint:fix` to apply ESLint style fixes. The agent-step images install the locked `@octokit/rest` runtime dependency for their GitHub API calls.
 
 ## Workflows and Kustomize

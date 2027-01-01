@@ -9,13 +9,17 @@ export function fixturePlanService() {
     fetch: async (url) => {
       switch (url) {
         case 'http://platform.test/api/artifacts':
-          return Response.json({ artifacts: [{
-            id: 'plan',
-            name: 'plan',
-            state: 'uploaded',
-            sizeBytes: plan.length,
-            sha256: createHash('sha256').update(plan).digest('hex'),
-          }] });
+          return Response.json({
+            artifacts: [
+              {
+                id: 'plan',
+                name: 'plan',
+                state: 'uploaded',
+                sizeBytes: plan.length,
+                sha256: createHash('sha256').update(plan).digest('hex'),
+              },
+            ],
+          });
         case 'http://platform.test/api/artifacts/plan/sas':
           return Response.json({ url: 'https://storage.test/plan' });
         case 'https://storage.test/plan':

@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises';
-import { githubAttempt, githubClient, githubRetry, repositoryParts } from './github.ts';
+import { githubClient, isIssueNumber, repositoryParts } from './github.ts';
+import type { GitHubRequestPolicy } from './github-client.ts';
 import { PhaseError } from './run-phase.ts';
 
 type IssueResult = {
@@ -57,18 +58,20 @@ export async function writeIssue(
   repository: string,
   issue: string,
   path: string,
-  wait?: Parameters<typeof githubRetry>[1],
+  policy: GitHubRequestPolicy,
 ) {
   const repo = repositoryParts(repository);
   const number = Number(issue);
-  if (!/^[1-9]\d*$/.test(issue) || number > 2_147_483_647) {
+  if (!isIssueNumber(issue) || number > 2_147_483_647) {
     throw new PhaseError('Invalid task issue number');
   }
-  const result = await githubRetry(() => githubAttempt((signal) => client.graphql<IssueResult>(issueQuery, {
+  const variables = {
     ...repo,
     number,
-    request: { signal },
-  })), wait);
+  };
+  const result = await client.query<IssueResult>(
+    issueQuery, variables, policy,
+  );
   const task = result.repository?.issue;
   if (task?.number !== number || !Array.isArray(task.comments?.nodes)) {
     throw new PhaseError('GitHub returned incomplete issue metadata');

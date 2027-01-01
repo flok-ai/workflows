@@ -7,7 +7,8 @@ inputs:
   - path: /workspace/plan.md
     format: Verified Markdown plan
   - path: /workspace/issue.json
-    format: `gh issue view` JSON shape with number, title, body, comments and url
+    format: >-
+      `gh issue view` JSON shape with number, title, body, comments and url
 
 outputs:
   - path: /workspace/repository

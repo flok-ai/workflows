@@ -13,6 +13,14 @@ const prUrl = 'https://github.com/example/repo/pull/42';
 const head = 'a'.repeat(40);
 const fix = 'b'.repeat(40);
 
+// Errors that show GitHub never received the request.
+const CONNECTION_ERROR_CODES = [
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'ECONNREFUSED',
+  'UND_ERR_CONNECT_TIMEOUT',
+];
+
 function fixture(t) {
   const workspace = mkdtempSync(join(tmpdir(), 'coder-fix-test-'));
   const originalPath = process.env.PATH;
@@ -32,18 +40,22 @@ function fixture(t) {
 
   function mock(name, script) {
     const capture = 'printf "%s %s\\n" ' + name + ' "$*" >> "' + trace + '"\n';
-    writeFileSync(join(workspace, name), '#!/bin/sh\n' + capture + script, { mode: 0o700 });
+    writeFileSync(
+      join(workspace, name), '#!/bin/sh\n' + capture + script, { mode: 0o700 },
+    );
   }
-  function client(handle) {
-    return githubClient('ghs_fixture', async (url, options) => {
-      const request = {
-        url: new URL(url),
-        method: options.method,
-        body: options.body ? JSON.parse(options.body) : undefined,
-      };
-      commands.push(request);
-      return handle(request);
-    });
+  function client(handle, wait) {
+    return githubClient(
+      'ghs_fixture', async (url, options) => {
+        const request = {
+          url: new URL(url),
+          method: options.method,
+          body: options.body ? JSON.parse(options.body) : undefined,
+        };
+        commands.push(request);
+        return handle(request);
+      }, wait,
+    );
   }
   return {
     workspace,
@@ -55,7 +67,11 @@ function fixture(t) {
   };
 }
 
-function comment(login, state, body) {
+function comment(
+  login,
+  state,
+  body,
+) {
   return {
     user: { login },
     state,
@@ -70,42 +86,64 @@ test('coder-fix setup picks the last matching bot review across pages', async (t
   const review = 'Review to use\n' + verdict + '\n\n';
   const client = env.client(({ url }) => {
     if (url.pathname === '/graphql') {
-      return Response.json({ data: { repository: { issue: {
-        number: 7,
-        title: 'Fixture',
-        body: 'Fixture body',
-        url: 'https://github.com/example/repo/issues/7',
-        comments: { nodes: [] },
-      } } } });
+      return Response.json({
+        data: {
+          repository: {
+            issue: {
+              number: 7,
+              title: 'Fixture',
+              body: 'Fixture body',
+              url: 'https://github.com/example/repo/issues/7',
+              comments: { nodes: [] },
+            },
+          },
+        },
+      });
     }
     assert.equal(url.pathname, '/repos/example/repo/pulls/42/reviews');
     if (!url.searchParams.has('page')) {
       const next = new URL(url);
       next.searchParams.set('page', '2');
-      return Response.json([comment('flok-ai', 'COMMENTED', 'Older review\n' + verdict)], {
+      return Response.json([
+        comment(
+          'flok-ai', 'COMMENTED', 'Older review\n' + verdict,
+        ),
+      ], {
         headers: { link: '<' + next.href + '>; rel="next"' },
       });
     }
     return Response.json([
-      comment('flok-ai[bot]', 'COMMENTED', review),
-      comment('someone-else', 'COMMENTED', verdict),
-      comment('flok-ai[bot]', 'CHANGES_REQUESTED', verdict),
-      comment('flok-ai[bot]', 'COMMENTED', verdict + '\n '),
+      comment(
+        'flok-ai[bot]', 'COMMENTED', review,
+      ),
+      comment(
+        'someone-else', 'COMMENTED', verdict,
+      ),
+      comment(
+        'flok-ai[bot]', 'CHANGES_REQUESTED', verdict,
+      ),
+      comment(
+        'flok-ai[bot]', 'COMMENTED', verdict + '\n ',
+      ),
     ]);
   });
-  await coderFixSetup({
-    workspace: env.workspace,
-    repository,
-    issue: '7',
-    prUrl,
-  }, client, fixturePlanService());
+  await coderFixSetup(
+    {
+      workspace: env.workspace,
+      repository,
+      issue: '7',
+      prUrl,
+    }, client, fixturePlanService(),
+  );
   assert.equal(env.read('review.md'), review);
   assert.match(env.read('commands'), /^gh repo clone example\/repo /);
   assert.match(env.read('commands'), /gh pr checkout https:\/\/github\.com\/example\/repo\/pull\/42\n$/);
   assert.equal(env.commands.length, 3);
 });
 
-function pullRequest({ branch = 'agent/7-test-fix', state = 'open', crossRepo = false } = {}) {
+function pullRequest({
+  branch = 'agent/7-test-fix', state = 'open', crossRepo = false,
+} = {}) {
   const baseRepo = {
     id: 8,
     full_name: repository,
@@ -121,12 +159,14 @@ function pullRequest({ branch = 'agent/7-test-fix', state = 'open', crossRepo = 
   });
 }
 
-function handoffFixture(t, { branch = 'agent/7-test-fix', commit = fix, ancestor = true } = {}) {
+function handoffFixture(t, {
+  branch = 'agent/7-test-fix', commit = fix, ancestor = true,
+} = {}) {
   const env = fixture(t);
   env.write('reply.md', 'Fixed the findings\n');
   return {
     ...env,
-    async run(handle) {
+    async run(handle, wait) {
       // The checkout directory is normally populated by setup.
       mkdirSync(join(env.workspace, 'repository'));
       env.mock('git', [
@@ -138,7 +178,9 @@ function handoffFixture(t, { branch = 'agent/7-test-fix', commit = fix, ancestor
         '  *) exit 99 ;;',
         'esac',
       ].join('\n'));
-      await coderFixHandoff(env.workspace, repository, prUrl, env.client(handle));
+      await coderFixHandoff(
+        env.workspace, repository, prUrl, env.client(handle, wait),
+      );
     },
   };
 }
@@ -158,7 +200,11 @@ test('coder-fix pushes the fix before commenting and recording the commit', asyn
   assert.deepEqual(env.commands.map(({ method }) => method), ['GET', 'POST']);
 });
 
-for (const options of [{ branch: 'main' }, { state: 'closed' }, { crossRepo: true }]) {
+for (const options of [
+  { branch: 'main' },
+  { state: 'closed' },
+  { crossRepo: true },
+]) {
   test('coder-fix rejects an unsafe PR target ' + JSON.stringify(options), async (t) => {
     const env = handoffFixture(t);
     await assert.rejects(env.run(() => pullRequest(options)), /Expected an open PR on a non-main branch/);
@@ -191,3 +237,30 @@ test('coder-fix sends the reply once after a successful push and leaves no marke
   assert.equal(existsSync(join(env.workspace, '.fix-pushed')), false);
   assert.deepEqual(env.commands.map(({ method }) => method), ['GET', 'POST']);
 });
+
+for (const code of CONNECTION_ERROR_CODES) {
+  test('coder-fix retries the reply after ' + code + ' with a 30-second delay', async (t) => {
+    const env = handoffFixture(t);
+    const delays = [];
+    let posts = 0;
+    await env.run(({ method }) => {
+      if (method === 'GET') {
+        return pullRequest();
+      }
+      posts += 1;
+      if (posts === 1) {
+        throw new TypeError('fetch failed', { cause: { code } });
+      }
+      return Response.json({ id: 1 }, { status: 201 });
+    }, async (milliseconds) => {
+      delays.push(milliseconds);
+    });
+    assert.deepEqual(env.commands.map(({ method }) => method), [
+      'GET',
+      'POST',
+      'POST',
+    ]);
+    assert.deepEqual(delays, [30_000]);
+    assert.equal(env.read('.fix-pushed'), fix + '\n');
+  });
+}

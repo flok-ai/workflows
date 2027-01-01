@@ -13,11 +13,21 @@ const env = {
 };
 
 function mockReport(t, status = 200) {
-  const read = t.mock.method(fs, 'readFile', async () => 'test-token\n');
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('private response', { status }));
-  const log = t.mock.method(console, 'log', () => {});
-  const error = t.mock.method(console, 'error', () => {});
-  t.mock.method(console, 'warn', () => {});
+  const read = t.mock.method(
+    fs, 'readFile', async () => 'test-token\n',
+  );
+  const fetch = t.mock.method(
+    globalThis, 'fetch', async () => new Response('private response', { status }),
+  );
+  const log = t.mock.method(
+    console, 'log', () => {},
+  );
+  const error = t.mock.method(
+    console, 'error', () => {},
+  );
+  t.mock.method(
+    console, 'warn', () => {},
+  );
   syncBuiltinESMExports();
   t.after(() => {
     t.mock.restoreAll();
@@ -65,8 +75,14 @@ test('accepts 409 and reports an unresolved PR URL as null', async (t) => {
 });
 
 test('rejects malformed failure input before sending a request', async (t) => {
-  const { read, fetch, error } = mockReport(t);
-  for (const failures of ['invalid private JSON', '{"message":"not a list"}', '[{}]']) {
+  const {
+    read, fetch, error,
+  } = mockReport(t);
+  for (const failures of [
+    'invalid private JSON',
+    '{"message":"not a list"}',
+    '[{}]',
+  ]) {
     assert.equal(await reportRun({
       ...env,
       WORKFLOW_FAILURES: failures,
@@ -105,11 +121,27 @@ test('returns nonzero on a failed report and logs only the status', async (t) =>
   assert.deepEqual(error.mock.calls[0].arguments, ['Run report returned HTTP 500']);
 });
 
-for (const [description, cause, expected] of [
-  ['a safe code', { code: 'ECONNREFUSED' }, 'Run report failed: ECONNREFUSED'],
-  ['a missing code', {}, 'Run report failed'],
-  ['an unsafe code', { code: 'ECONNREFUSED\nprivate cause' }, 'Run report failed'],
-]) {
+for (const [
+  description,
+  cause,
+  expected,
+] of [
+    [
+      'a safe code',
+      { code: 'ECONNREFUSED' },
+      'Run report failed: ECONNREFUSED',
+    ],
+    [
+      'a missing code',
+      {},
+      'Run report failed',
+    ],
+    [
+      'an unsafe code',
+      { code: 'ECONNREFUSED\nprivate cause' },
+      'Run report failed',
+    ],
+  ]) {
   test('reports a fetch failure with ' + description + ' once', async (t) => {
     const { fetch, error } = mockReport(t);
     fetch.mock.mockImplementation(async () => {
@@ -138,10 +170,20 @@ const githubUrl = 'https://api.github.com/repos/example/repo/pulls/7';
 const gatewayUrl = 'https://ai-gateway.vercel.sh/v1/chat/completions';
 const model = 'anthropic/claude-haiku-5.5';
 
-for (const scenario of ['success', 'gateway failure', 'GitHub failure']) {
+for (const scenario of [
+  'success',
+  'gateway failure',
+  'GitHub failure',
+]) {
   test('reports the original run outcome with PR enrichment on ' + scenario, async (t) => {
     const { fetch } = mockReport(t);
-    t.mock.property(process, 'env', { ...process.env, TLDR_MODEL: model, TLDR_REGION: 'eu' });
+    t.mock.property(
+      process, 'env', {
+        ...process.env,
+        TLDR_MODEL: model,
+        TLDR_REGION: 'eu',
+      },
+    );
     fetch.mock.mockImplementation(async (url) => {
       switch (url) {
         case brokerUrl:
@@ -157,23 +199,27 @@ for (const scenario of ['success', 'gateway failure', 'GitHub failure']) {
             throw new DOMException('unreachable', 'TimeoutError');
           }
           return Response.json({
-            choices: [{
-              finish_reason: 'stop',
-              message: { content: 'First sentence. Second sentence. Third sentence.' },
-            }],
+            choices: [
+              {
+                finish_reason: 'stop',
+                message: { content: 'First sentence. Second sentence. Third sentence.' },
+              },
+            ],
           });
         default:
           return new Response(null, { status: 200 });
       }
     });
-    const failures = [{
-      displayName: 'reviewer',
-      templateName: 'reviewer',
-      phase: 'Failed',
-      message: 'Reviewer failed',
-      podName: 'test-reviewer',
-      finishedAt: null,
-    }];
+    const failures = [
+      {
+        displayName: 'reviewer',
+        templateName: 'reviewer',
+        phase: 'Failed',
+        message: 'Reviewer failed',
+        podName: 'test-reviewer',
+        finishedAt: null,
+      },
+    ];
     assert.equal(await reportRun({
       ...env,
       WORKFLOW_STATUS: 'Failed',

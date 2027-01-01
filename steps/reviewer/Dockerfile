@@ -14,7 +14,7 @@ USER 1000:1000
 # shared is a Bake named context (docker-bake.hcl), which hadolint cannot see.
 # Keep the source layout for relative imports between phases and shared files.
 # hadolint ignore=DL3022
-COPY --from=shared report-step.ts post.ts platform-services.ts index.ts plans.ts run-phase.ts github.ts issue.ts /opt/flok/steps/shared/
+COPY --from=shared report-step.ts post.ts platform-services.ts index.ts plans.ts run-phase.ts github.ts github-attempt.ts github-client.ts github-retry.ts issue.ts review-verdict.ts files.ts /opt/flok/steps/shared/
 # hadolint ignore=DL3022
 COPY --from=shared --chmod=0555 entrypoint.sh /usr/local/bin/reviewer-entrypoint
 COPY recipe.yaml contract.yaml /opt/flok/

@@ -6,7 +6,12 @@ import { platformServices } from './platform-services.ts';
 const transcriptPath = '/workspace/transcript.json';
 const contentType = 'application/json';
 
-async function platformRequest(path: string, method: string, body: object, timeout: number) {
+async function platformRequest(
+  path: string,
+  method: string,
+  body: object,
+  timeout: number,
+) {
   const token = (await platformServices.readToken()).trim();
   return fetch(platformServices.baseUrl + '/api' + path, {
     method,
@@ -20,11 +25,13 @@ async function platformRequest(path: string, method: string, body: object, timeo
   });
 }
 
-async function uploadTranscript(transcript: Buffer, timeout: number) {
-  const registered = await platformRequest('/artifacts', 'POST', {
-    name: 'transcript',
-    contentType,
-  }, timeout);
+async function uploadTranscript(transcript: Buffer<ArrayBuffer>, timeout: number) {
+  const registered = await platformRequest(
+    '/artifacts', 'POST', {
+      name: 'transcript',
+      contentType,
+    }, timeout,
+  );
   if (!registered.ok) {
     throw new Error('Artifact registration failed');
   }
@@ -42,11 +49,13 @@ async function uploadTranscript(transcript: Buffer, timeout: number) {
   if (!uploaded.ok) {
     throw new Error('Blob upload failed');
   }
-  const confirmed = await platformRequest('/artifacts/' + encodeURIComponent(id), 'PUT', {
-    state: 'uploaded',
-    sizeBytes: transcript.byteLength,
-    sha256: createHash('sha256').update(transcript).digest('hex'),
-  }, timeout);
+  const confirmed = await platformRequest(
+    '/artifacts/' + encodeURIComponent(id), 'PUT', {
+      state: 'uploaded',
+      sizeBytes: transcript.byteLength,
+      sha256: createHash('sha256').update(transcript).digest('hex'),
+    }, timeout,
+  );
   if (!confirmed.ok) {
     throw new Error('Artifact confirmation failed');
   }
@@ -131,7 +140,11 @@ function detectStopSignal(conversation: unknown) {
   return null;
 }
 
-export async function reportStep(startedAt: string, exitCode: number, role?: string) {
+export async function reportStep(
+  startedAt: string,
+  exitCode: number,
+  role?: string,
+) {
   const finishedAt = new Date().toISOString();
   // Five operations at 4s each plus a 1s Git read fit the 30s termination grace period.
   const timeout = exitCode === 143 ? 4000 : 60_000;
@@ -144,17 +157,19 @@ export async function reportStep(startedAt: string, exitCode: number, role?: str
   let branch = null;
   if (role === 'coder') {
     try {
-      branch = execFileSync('git', ['branch', '--show-current'], {
-        cwd: '/workspace/repository',
-        encoding: 'utf8',
-        stdio: [
-          'ignore',
-          'pipe',
-          'ignore',
-        ],
-        timeout: 1000,
-        killSignal: 'SIGKILL',
-      }).trim() || null;
+      branch = execFileSync(
+        'git', ['branch', '--show-current'], {
+          cwd: '/workspace/repository',
+          encoding: 'utf8',
+          stdio: [
+            'ignore',
+            'pipe',
+            'ignore',
+          ],
+          timeout: 1000,
+          killSignal: 'SIGKILL',
+        },
+      ).trim() || null;
     } catch {
       // A failure before cloning or a detached HEAD has no branch to report.
     }
@@ -176,24 +191,26 @@ export async function reportStep(startedAt: string, exitCode: number, role?: str
       }
     }
   }
-  let transcript: Buffer | undefined;
+  let transcript: Buffer<ArrayBuffer> | undefined;
   let usage = null;
   let stopSignal = null;
   try {
-    execFileSync('goose', [
-      'session',
-      'export',
-      '--name',
-      'step',
-      '--format',
-      'json',
-      '-o',
-      transcriptPath,
-    ], {
-      stdio: 'ignore',
-      timeout,
-      killSignal: 'SIGKILL',
-    });
+    execFileSync(
+      'goose', [
+        'session',
+        'export',
+        '--name',
+        'step',
+        '--format',
+        'json',
+        '-o',
+        transcriptPath,
+      ], {
+        stdio: 'ignore',
+        timeout,
+        killSignal: 'SIGKILL',
+      },
+    );
     const exported = await readFile(transcriptPath);
     const session = JSON.parse(exported.toString('utf8'));
     const tokens = session.accumulated_usage;
@@ -219,16 +236,18 @@ export async function reportStep(startedAt: string, exitCode: number, role?: str
   }
 
   try {
-    const response = await platformRequest('/steps/report', 'POST', {
-      startedAt,
-      finishedAt,
-      exitCode,
-      usage,
-      stopSignal,
-      summary,
-      ...(role === 'coder' ? { branch } : {}),
-      ...(assessment ? { assessment } : {}),
-    }, timeout);
+    const response = await platformRequest(
+      '/steps/report', 'POST', {
+        startedAt,
+        finishedAt,
+        exitCode,
+        usage,
+        stopSignal,
+        summary,
+        ...(role === 'coder' ? { branch } : {}),
+        ...(assessment ? { assessment } : {}),
+      }, timeout,
+    );
     if (response.status === 200 || response.status === 409) {
       console.log('Step report recorded');
     } else {
