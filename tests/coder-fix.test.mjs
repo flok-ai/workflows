@@ -36,16 +36,18 @@ function fixture(t) {
       join(workspace, name), '#!/bin/sh\n' + capture + script, { mode: 0o700 },
     );
   }
-  function client(handle) {
-    return githubClient('ghs_fixture', async (url, options) => {
-      const request = {
-        url: new URL(url),
-        method: options.method,
-        body: options.body ? JSON.parse(options.body) : undefined,
-      };
-      commands.push(request);
-      return handle(request);
-    });
+  function client(handle, wait) {
+    return githubClient(
+      'ghs_fixture', async (url, options) => {
+        const request = {
+          url: new URL(url),
+          method: options.method,
+          body: options.body ? JSON.parse(options.body) : undefined,
+        };
+        commands.push(request);
+        return handle(request);
+      }, wait,
+    );
   }
   return {
     workspace,
@@ -156,7 +158,7 @@ function handoffFixture(t, {
   env.write('reply.md', 'Fixed the findings\n');
   return {
     ...env,
-    async run(handle) {
+    async run(handle, wait) {
       // The checkout directory is normally populated by setup.
       mkdirSync(join(env.workspace, 'repository'));
       env.mock('git', [
@@ -169,7 +171,7 @@ function handoffFixture(t, {
         'esac',
       ].join('\n'));
       await coderFixHandoff(
-        env.workspace, repository, prUrl, env.client(handle),
+        env.workspace, repository, prUrl, env.client(handle, wait),
       );
     },
   };
@@ -226,4 +228,29 @@ test('coder-fix sends the reply once after a successful push and leaves no marke
   assert.match(env.read('commands'), /git push origin/);
   assert.equal(existsSync(join(env.workspace, '.fix-pushed')), false);
   assert.deepEqual(env.commands.map(({ method }) => method), ['GET', 'POST']);
+});
+
+test('coder-fix retries the reply after a DNS failure with a 30-second delay', async (t) => {
+  const env = handoffFixture(t);
+  const delays = [];
+  let posts = 0;
+  await env.run(({ method }) => {
+    if (method === 'GET') {
+      return pullRequest();
+    }
+    posts += 1;
+    if (posts === 1) {
+      throw new TypeError('fetch failed', { cause: { code: 'EAI_AGAIN' } });
+    }
+    return Response.json({ id: 1 }, { status: 201 });
+  }, async (milliseconds) => {
+    delays.push(milliseconds);
+  });
+  assert.deepEqual(env.commands.map(({ method }) => method), [
+    'GET',
+    'POST',
+    'POST',
+  ]);
+  assert.deepEqual(delays, [30_000]);
+  assert.equal(env.read('.fix-pushed'), fix + '\n');
 });

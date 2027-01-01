@@ -11,6 +11,7 @@ import {
 import * as flok from '../../shared/index.ts';
 import { writeIssue } from '../../shared/issue.ts';
 import { platformServices } from '../../shared/platform-services.ts';
+import { verdictLine } from '../../shared/review-verdict.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
 type GitHubClient = ReturnType<typeof githubClient>;
@@ -22,7 +23,7 @@ const REVIEW_FILE          = 'review.md';
 const REPOSITORY_DIRECTORY = 'repository';
 
 const REVIEWER_LOGINS = ['flok-ai[bot]', 'flok-ai'];
-const CHANGES_REQUESTED_LAST_LINE = 'Verdict: changes_requested';
+const CHANGES_REQUESTED_LAST_LINE = verdictLine('changes_requested');
 
 const GH_READ_TIMEOUT_MS = 15_000;
 const GH_READ_RETRY_DELAYS_MS = [2_000, 5_000] as const;

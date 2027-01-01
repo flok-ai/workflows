@@ -3,22 +3,11 @@ import { join } from 'node:path';
 import { readFileWithoutTrailingNewlines } from '../../shared/files.ts';
 import { GitHubConnectionError } from '../../shared/github-attempt.ts';
 import { githubClient, isGitCommitSha, repositoryParts } from '../../shared/github.ts';
+import { isReviewVerdict, REVIEW_VERDICT_LABELS, type ReviewVerdict } from '../../shared/review-verdict.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
 const GH_REVIEW_POST_TIMEOUT_MS = 15_000;
 const GH_REVIEW_POST_RETRY_DELAYS_MS = [30_000] as const;
-
-const REVIEW_VERDICT_LABELS = {
-  approve: 'Approve',
-  changes_requested: 'Changes requested',
-} as const;
-
-type ReviewVerdict = keyof typeof REVIEW_VERDICT_LABELS;
-
-
-function isReviewVerdict(value: string): value is ReviewVerdict {
-  return Object.hasOwn(REVIEW_VERDICT_LABELS, value);
-}
 
 async function readVerdict(workspace: string) {
   const verdict = await readFileWithoutTrailingNewlines(join(workspace, '.review-verdict'));
