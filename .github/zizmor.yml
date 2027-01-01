@@ -1,0 +1,5 @@
+rules:
+  self-repository:
+    ignore:
+      # actionlint rejects zizmor's $/ syntax, so ci.yml is called with ./ instead.
+      - publish.yml:27
