@@ -1,6 +1,6 @@
 name: Publish step images
 
-# Every push to main and every release tag publishes the six factory-v1 step images.
+# Every push to main and every release tag runs the CI checks, then publishes the six factory-v1 step images.
 # The image tag is `git describe --tags --always`, the same version make render-workflows
 # stamps into the templates: v0.3.0-39-g2dfd69c on main, v0.4.0 on a release tag.
 on:
@@ -20,7 +20,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The same checks as pull requests. Runs without the production environment or Azure access.
+  verify:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/ci.yml
+
   publish:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
