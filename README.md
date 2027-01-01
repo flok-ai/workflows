@@ -105,6 +105,7 @@ make update-all-workflows   # all three workflows
 
 - Deploys require a clean checkout. `deploy-factory-v1` and `update-all-workflows` also require `main` to match GitHub's `origin/main`.
 - Before deploying factory-v1, publish its step images from the same commit with `make push-factory-images`. Both production and preview use the same image tag for that commit.
+- [publish.yml](.github/workflows/publish.yml) publishes the same images on every push to `main` and every `v*.*.*` tag, using the `production` environment: secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and variable `AZURE_ACR_NAME`. ACR tags are immutable, so re-running a job for an already published version fails.
 
 ### Branch preview
 
