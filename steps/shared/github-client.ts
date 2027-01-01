@@ -71,6 +71,22 @@ export function githubClient(
         },
       }), policy);
     },
+    listReviews(params: RestEndpointMethodTypes['pulls']['listReviews']['parameters'], policy: GitHubRequestPolicy) {
+      return run((signal) => octokit.paginate(octokit.rest.pulls.listReviews, {
+        ...params,
+        per_page: 100,
+        request: { signal },
+      }), policy);
+    },
+    createIssueComment(params: RestEndpointMethodTypes['issues']['createComment']['parameters'], policy: GitHubRequestPolicy) {
+      return run((signal) => octokit.rest.issues.createComment({
+        ...params,
+        request: {
+          signal,
+          redirect: 'error',
+        },
+      }), policy);
+    },
     listPullRequests(params: RestEndpointMethodTypes['pulls']['list']['parameters'], policy: GitHubRequestPolicy) {
       return run((signal) => octokit.paginate(octokit.rest.pulls.list, {
         ...params,

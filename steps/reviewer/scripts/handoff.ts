@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readFileWithoutTrailingNewlines } from '../../shared/files.ts';
 import { GitHubConnectionError } from '../../shared/github-attempt.ts';
-import { githubClient, repositoryParts } from '../../shared/github.ts';
+import { githubClient, isGitCommitSha, repositoryParts } from '../../shared/github.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
 const GH_REVIEW_POST_TIMEOUT_MS = 15_000;
@@ -15,7 +15,6 @@ const REVIEW_VERDICT_LABELS = {
 
 type ReviewVerdict = keyof typeof REVIEW_VERDICT_LABELS;
 
-const GIT_COMMIT_SHA_REGEX = /^[a-f\d]{40}$/i;
 
 function isReviewVerdict(value: string): value is ReviewVerdict {
   return Object.hasOwn(REVIEW_VERDICT_LABELS, value);
@@ -32,7 +31,7 @@ async function readVerdict(workspace: string) {
 async function readPullRequest(workspace: string) {
   const pr = JSON.parse(await readFile(join(workspace, '.review-pr.json'), 'utf8'));
   const hasValidNumber = Number.isSafeInteger(pr?.number) && pr.number >= 1;
-  const hasValidHead = typeof pr?.headRefOid === 'string' && GIT_COMMIT_SHA_REGEX.test(pr.headRefOid);
+  const hasValidHead = isGitCommitSha(pr?.headRefOid);
   if (!hasValidNumber || !hasValidHead) {
     throw new PhaseError('Invalid saved pull request metadata');
   }
