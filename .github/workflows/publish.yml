@@ -47,4 +47,4 @@ jobs:
         run: az acr login --name "$AZURE_ACR_NAME"
 
       - name: Build and push the step images
-        run: make push-factory-images
+        run: make publish-factory-images
