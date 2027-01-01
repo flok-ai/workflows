@@ -28,7 +28,7 @@ BUILD_DIR := builds/$(shell date -u +%Y%m%d-%H%M%S)-$(COMMIT)
 PREVIEW_TEMPLATE := factory-v1-$(COMMIT)
 PREVIEW_SELECTOR := flok-ai.com/status=preview,flok-ai.com/branch=$(BRANCH)
 
-.PHONY: help build-factory-images push-factory-images workflows-version \
+.PHONY: help build-factory-images publish-factory-images workflows-version \
   require-clean-checkout require-production-checkout require-preview-branch \
   build-factory-v1 build-factory-v1-preview render-poc render-agent-smoke-test render-workflows \
   deploy-factory-v1 preview-factory-v1 delete-factory-v1-preview deploy-poc deploy-agent-smoke-test \
@@ -46,7 +46,7 @@ help:
 	  'make deploy-agent-smoke-test            Deploy agent-smoke-test' \
 	  'make update-all-workflows               Deploy factory-v1, poc and agent-smoke-test from clean origin/main' \
 	  'make build-factory-images [IMAGE_TAG=tag]  Build the six factory-v1 images locally' \
-	  'make push-factory-images                Build and push the six factory-v1 images to ACR' \
+	  'make publish-factory-images             Build and push the six factory-v1 images to ACR' \
 	  'make workflows-version                  Print the version stamped on runs (git describe)' \
 	  'make submit-workflow REPOSITORY=owner/repo ISSUE=n [TEMPLATE=name]' \
 	  'make submit-factory-v1-preview REPOSITORY=owner/repo ISSUE=n' \
@@ -60,10 +60,10 @@ build-factory-images:
 	TAG=$(IMAGE_TAG) REVISION=$(WORKFLOWS_VERSION) \
 	  docker buildx bake --load
 
-# Builds and pushes the same images to ACR, tagged with the workflows version.
+# Publishes the same images: builds and pushes them to ACR, tagged with the workflows version.
 # ACR tags are immutable, so a dirty checkout is refused. Run az acr login first:
 # without it the push fails.
-push-factory-images: require-clean-checkout
+publish-factory-images: require-clean-checkout
 	@echo 'Building and pushing all factory-v1 step images, tagged $(WORKFLOWS_VERSION)'
 	TAG=$(WORKFLOWS_VERSION) REVISION=$(WORKFLOWS_VERSION) \
 	  docker buildx bake --push

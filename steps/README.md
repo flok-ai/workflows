@@ -3,7 +3,7 @@
 Each Argo workflow contains steps. There are two types of steps:
 
 > [!NOTE]
-> `make render-workflows` stamps the workflows version onto factory-v1's Node and agent step images. Publish those images from the same clean checkout with `make push-factory-images`, then apply the step templates with `make deploy-factory-v1` or `make preview-factory-v1`. The preview uses suffixed template names and the same image tags.
+> `make render-workflows` stamps the workflows version onto factory-v1's Node and agent step images. Publish those images from the same clean checkout with `make publish-factory-images`, then apply the step templates with `make deploy-factory-v1` or `make preview-factory-v1`. The preview uses suffixed template names and the same image tags.
 
 ## Node steps
 
@@ -136,11 +136,11 @@ az acr login --name aisdlctb1fcr
 make build-factory-images
 
 # builds and pushes all six images to ACR, with the same tag
-make push-factory-images
+make publish-factory-images
 ```
 
 - The tag is `make workflows-version`. With uncommitted changes it ends in `-dirty`.
-- `make push-factory-images` refuses a dirty checkout: ACR tags are immutable, so a pushed tag has to match committed code. Commit first, including changes to the `Makefile` itself.
+- `make publish-factory-images` refuses a dirty checkout: ACR tags are immutable, so a pushed tag has to match committed code. Commit first, including changes to the `Makefile` itself.
 - `make build-factory-images IMAGE_TAG=local` builds with a scratch tag instead.
 
 ### Build specific image

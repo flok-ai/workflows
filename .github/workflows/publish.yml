@@ -1,0 +1,50 @@
+name: Publish step images
+
+# Every push to main and every release tag publishes the six factory-v1 step images.
+# The image tag is `git describe --tags --always`, the same version make render-workflows
+# stamps into the templates: v0.3.0-39-g2dfd69c on main, v0.4.0 on a release tag.
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+# ACR tags are immutable. Never cancel a push halfway through.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+    steps:
+      # Full history and tags, so git describe matches the local version.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign in to the container registry
+        run: az acr login --name "$AZURE_ACR_NAME"
+
+      - name: Build and push the step images
+        run: make publish-factory-images
