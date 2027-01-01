@@ -1,11 +1,37 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { readFileWithoutTrailingNewlines } from '../../shared/files.ts';
+import { GitHubConnectionError } from '../../shared/github-attempt.ts';
 import { githubCommand, localGit } from '../../shared/github-command.ts';
-import { githubAttempt, githubClient, githubRetry, pullNumber, repositoryParts } from '../../shared/github.ts';
+import { githubClient, githubRetry, isTransientGitHubError, pullNumber, repositoryParts } from '../../shared/github.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
 type Wait = Parameters<typeof githubRetry>[1];
+type GitHubClient = ReturnType<typeof githubClient>;
+type Repo = ReturnType<typeof repositoryParts>;
+
+// A push is never repeated blindly. It waits, then checks whether the first one landed.
+const GIT_READ_RETRY_DELAYS_MS = [2_000, 5_000] as const;
+const GIT_PUSH_RETRY_DELAY_MS  = 2_000;
+
+// Creating a PR is retried only when GitHub cannot have received the request.
+const GH_PR_CREATE_TIMEOUT_MS      = 15_000;
+const GH_PR_CREATE_RETRY_DELAYS_MS = [2_000] as const;
+const GH_PR_LOOKUP_TIMEOUT_MS      = 15_000;
+const GH_PR_LOOKUP_RETRY_DELAYS_MS = [2_000] as const;
+
+const createPullRequestPolicy = {
+  timeoutMs: GH_PR_CREATE_TIMEOUT_MS,
+  retryDelaysMs: GH_PR_CREATE_RETRY_DELAYS_MS,
+  shouldRetry: (error: unknown) => error instanceof GitHubConnectionError,
+};
+
+const lookupPullRequestPolicy = {
+  timeoutMs: GH_PR_LOOKUP_TIMEOUT_MS,
+  retryDelaysMs: GH_PR_LOOKUP_RETRY_DELAYS_MS,
+  shouldRetry: isTransientGitHubError,
+};
 
 const MAIN_BRANCH          = 'main';
 const REPOSITORY_DIRECTORY = 'repository';
@@ -47,42 +73,64 @@ async function readPullRequestBody(workspace: string) {
   return body;
 }
 
+function remoteBranchLine(
+  checkout: string, ref: string, wait?: Wait,
+) {
+  return githubRetry(
+    () => githubCommand(
+      'git', [
+        'ls-remote',
+        '--heads',
+        'origin',
+        ref,
+      ], checkout,
+    ).trimEnd(),
+    wait,
+    GIT_READ_RETRY_DELAYS_MS,
+  );
+}
+
+function pushNewBranch(checkout: string, ref: string) {
+  // An empty lease prevents overwriting a branch created after the precheck.
+  githubCommand(
+    'git', [
+      'push',
+      '--force-with-lease=' + ref + ':',
+      '-u',
+      'origin',
+      ref,
+    ], checkout,
+  );
+}
+
 async function pushTaskBranch(
   checkout: string,
   ref: string,
   taskHead: string,
-  wait?: Wait,
+  wait: Wait = sleep,
 ) {
-  const remoteHead = () => githubCommand(
-    'git', [
-      'ls-remote',
-      '--heads',
-      'origin',
-      ref,
-    ], checkout,
-  ).trimEnd();
-  if (await githubRetry(remoteHead, wait)) {
+  if (await remoteBranchLine(
+    checkout, ref, wait,
+  )) {
     throw new PhaseError('Task branch already exists on origin');
   }
-  await githubRetry((attempt) => {
-    try {
-      // An empty lease prevents overwriting a branch created after the precheck.
-      githubCommand(
-        'git', [
-          'push',
-          '--force-with-lease=' + ref + ':',
-          '-u',
-          'origin',
-          ref,
-        ], checkout,
-      );
-    } catch (error) {
-      // The first push may have landed even though its response was lost.
-      if (attempt === 1 || commitOfLsRemoteLine(remoteHead()) !== taskHead) {
-        throw error;
-      }
+  try {
+    pushNewBranch(checkout, ref);
+    return;
+  } catch (error) {
+    if (!isTransientGitHubError(error)) {
+      throw error;
     }
-  }, wait);
+  }
+  // The first push may have landed even though its response was lost.
+  const remoteLine = await remoteBranchLine(
+    checkout, ref, wait,
+  );
+  if (commitOfLsRemoteLine(remoteLine) === taskHead) {
+    return;
+  }
+  await wait(GIT_PUSH_RETRY_DELAY_MS);
+  pushNewBranch(checkout, ref);
 }
 
 type PullRequestInput = {
@@ -92,51 +140,64 @@ type PullRequestInput = {
   body: string;
 };
 
-async function openTaskPullRequest(
-  client: ReturnType<typeof githubClient>,
-  repository: ReturnType<typeof repositoryParts>,
+async function createPullRequest(
+  client: GitHubClient,
+  repository: Repo,
   input: PullRequestInput,
-  wait?: Wait,
 ) {
-  const { owner, repo } = repository;
-  return await githubRetry(async (attempt) => {
-    if (attempt > 1) {
-      // Only a successful lookup without a matching PR permits another create.
-      const existing = await githubAttempt(async (signal) => {
-        for await (const { data } of client.paginate.iterator(client.rest.pulls.list, {
-          owner,
-          repo,
-          state: 'open',
-          head: owner + ':' + input.head,
-          base: input.base,
-          per_page: 100,
-          request: { signal },
-        })) {
-          const pr = data.find((pull) => pull.head.repo?.id === pull.base.repo.id && pull.head.ref === input.head);
-          if (pr) {
-            return pr.html_url;
-          }
-        }
-      });
-      if (existing) {
-        return existing;
-      }
+  const { data } = await client.createPullRequest({
+    ...repository,
+    ...input,
+  }, createPullRequestPolicy);
+  return data.html_url;
+}
+
+async function findOpenPullRequestUrl(
+  client: GitHubClient,
+  repository: Repo,
+  input: PullRequestInput,
+) {
+  const pulls = await client.listPullRequests({
+    ...repository,
+    state: 'open',
+    head: repository.owner + ':' + input.head,
+    base: input.base,
+  }, lookupPullRequestPolicy);
+  const pull = pulls.find((candidate) => {
+    return candidate.head.repo?.id === candidate.base.repo.id && candidate.head.ref === input.head;
+  });
+  return pull?.html_url;
+}
+
+async function openTaskPullRequest(
+  client: GitHubClient,
+  repository: Repo,
+  input: PullRequestInput,
+) {
+  try {
+    return await createPullRequest(
+      client, repository, input,
+    );
+  } catch (error) {
+    if (!isTransientGitHubError(error)) {
+      throw error;
     }
-    const { data } = await githubAttempt((signal) => client.rest.pulls.create({
-      owner,
-      repo,
-      ...input,
-      request: { signal },
-    }));
-    return data.html_url;
-  }, wait);
+  }
+  // GitHub may have created the PR even though its response was lost.
+  // Only a successful lookup without a matching PR permits another create.
+  const existingUrl = await findOpenPullRequestUrl(
+    client, repository, input,
+  );
+  return existingUrl ?? await createPullRequest(
+    client, repository, input,
+  );
 }
 
 export async function coderHandoff(
   workspace: string,
   repository: string,
   issue: string,
-  client: ReturnType<typeof githubClient>,
+  client: GitHubClient,
   wait?: Wait,
 ) {
   if (!isIssueNumber(issue)) {
@@ -165,7 +226,7 @@ export async function coderHandoff(
       base: MAIN_BRANCH,
       title,
       body,
-    }, wait,
+    },
   );
   pullNumber(repository, url);
   await writeFile(join(workspace, PR_URL_FILE), url + '\n');

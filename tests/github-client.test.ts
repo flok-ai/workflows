@@ -37,3 +37,26 @@ test('githubClient waits for the configured delay and uses a fresh signal for th
   assert.ok(signals[1] instanceof AbortSignal);
   assert.notEqual(signals[0], signals[1]);
 });
+
+test('githubClient lists every page of pull requests under one policy', async () => {
+  const pages: string[] = [];
+  const github = githubClient('ghs_fixture', async (url) => {
+    const page = new URL(String(url)).searchParams.get('page') ?? '1';
+    pages.push(page);
+    return Response.json([{ number: Number(page) }],
+      page === '1' ? { headers: { link: '<https://api.github.com/repositories/1/pulls?page=2>; rel="next"' } } : {});
+  });
+
+  const pulls = await github.listPullRequests({
+    owner: 'example',
+    repo: 'repo',
+    state: 'open',
+  }, {
+    timeoutMs: 15_000,
+    retryDelaysMs: [],
+    shouldRetry: () => false,
+  });
+
+  assert.deepEqual(pulls.map((pull) => pull.number), [1, 2]);
+  assert.deepEqual(pages, ['1', '2']);
+});

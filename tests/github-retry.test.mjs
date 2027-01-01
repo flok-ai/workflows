@@ -422,23 +422,26 @@ function coderTransport(
   const errors = t.mock.method(
     console, 'error', () => {},
   );
-  const client = githubClient('ghs_fixture', async (url, init) => {
-    const call = {
-      url: new URL(url),
-      method: init.method,
-      body: init.body ? JSON.parse(init.body) : undefined,
-    };
-    calls.push(call);
-    return respond(call);
-  });
+  const wait = async (milliseconds) => {
+    delays.push(milliseconds);
+  };
+  const client = githubClient(
+    'ghs_fixture', async (url, init) => {
+      const call = {
+        url: new URL(url),
+        method: init.method,
+        body: init.body ? JSON.parse(init.body) : undefined,
+      };
+      calls.push(call);
+      return respond(call);
+    }, wait,
+  );
   return {
     calls,
     delays,
     errors,
     run: () => coderHandoff(
-      env.directory, 'example/repo', '7', client, async (milliseconds) => {
-        delays.push(milliseconds);
-      },
+      env.directory, 'example/repo', '7', client, wait,
     ),
   };
 }
@@ -470,7 +473,6 @@ test('coder recovers a successful push and reuses a PR after their responses are
     'rev-parse',
     'ls-remote',
     'push',
-    'push',
     'ls-remote',
   ]);
   assert.deepEqual(github.calls.map((call) => call.method), ['POST', 'GET']);
@@ -482,7 +484,7 @@ test('coder recovers a successful push and reuses a PR after their responses are
   });
   assert.equal(github.calls[1].url.searchParams.get('head'), 'example:' + taskBranch);
   assert.equal(github.calls[1].url.searchParams.get('base'), 'main');
-  assert.deepEqual(github.delays, [2000, 2000]);
+  assert.deepEqual(github.delays, []);
   assert.doesNotMatch(JSON.stringify(github.errors.mock.calls.map((call) => call.arguments)), /private-test-response/);
 });
 
@@ -493,6 +495,7 @@ test('coder stops if another branch already holds a different commit', async (t)
   );
   await assert.rejects(github.run(), { exitCode: 1 });
   assert.equal(env.calls('git').filter((call) => call.startsWith('push ')).length, 2);
+  assert.deepEqual(github.delays, [2000]);
   assert.deepEqual(github.calls, []);
 });
 
@@ -512,6 +515,7 @@ test('coder does not create another PR when its recovery lookup fails', async (t
     'GET',
     'GET',
   ]);
+  assert.deepEqual(github.delays, [2000]);
 });
 
 test('coder retries PR creation when the lookup confirms there is no PR', async (t) => {

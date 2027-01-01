@@ -71,6 +71,22 @@ export function githubClient(
         },
       }), policy);
     },
+    listPullRequests(params: RestEndpointMethodTypes['pulls']['list']['parameters'], policy: GitHubRequestPolicy) {
+      return run((signal) => octokit.paginate(octokit.rest.pulls.list, {
+        ...params,
+        per_page: 100,
+        request: { signal },
+      }), policy);
+    },
+    createPullRequest(params: RestEndpointMethodTypes['pulls']['create']['parameters'], policy: GitHubRequestPolicy) {
+      return run((signal) => octokit.rest.pulls.create({
+        ...params,
+        request: {
+          signal,
+          redirect: 'error',
+        },
+      }), policy);
+    },
     query<T>(
       query: string,
       variables: Parameters<typeof octokit.graphql>[1],
