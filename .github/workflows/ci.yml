@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Called by publish.yml, so images are published only after these checks pass.
+  workflow_call:
 
 permissions:
   contents: read
@@ -35,10 +37,14 @@ jobs:
       - run: npm run lint
       - uses: qltysh/qlty-action/install@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
       - name: Qlty smells
+        # A new tag has no previous commit to compare with.
+        if: github.ref_type != 'tag'
         env:
           QLTY_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: qlty smells --upstream "$QLTY_BASE"
       - name: Qlty check
+        # A new tag has no previous commit to compare with.
+        if: github.ref_type != 'tag'
         env:
           QLTY_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: qlty check --upstream "$QLTY_BASE" --no-fix
