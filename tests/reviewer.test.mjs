@@ -189,7 +189,7 @@ for (const [
   });
 }
 
-test('reviewer handoff retries after a DNS failure with a 30-second delay', async (t) => {
+test('reviewer handoff retries after a connection failure before delivery with a 30-second delay', async (t) => {
   const reviewer = mockReviewer(t);
   const delays = [];
   reviewer.write('.review-pr.json', JSON.stringify(pr));

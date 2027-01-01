@@ -13,6 +13,14 @@ const prUrl = 'https://github.com/example/repo/pull/42';
 const head = 'a'.repeat(40);
 const fix = 'b'.repeat(40);
 
+// Errors that show GitHub never received the request.
+const CONNECTION_ERROR_CODES = [
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'ECONNREFUSED',
+  'UND_ERR_CONNECT_TIMEOUT',
+];
+
 function fixture(t) {
   const workspace = mkdtempSync(join(tmpdir(), 'coder-fix-test-'));
   const originalPath = process.env.PATH;
@@ -230,27 +238,29 @@ test('coder-fix sends the reply once after a successful push and leaves no marke
   assert.deepEqual(env.commands.map(({ method }) => method), ['GET', 'POST']);
 });
 
-test('coder-fix retries the reply after a DNS failure with a 30-second delay', async (t) => {
-  const env = handoffFixture(t);
-  const delays = [];
-  let posts = 0;
-  await env.run(({ method }) => {
-    if (method === 'GET') {
-      return pullRequest();
-    }
-    posts += 1;
-    if (posts === 1) {
-      throw new TypeError('fetch failed', { cause: { code: 'EAI_AGAIN' } });
-    }
-    return Response.json({ id: 1 }, { status: 201 });
-  }, async (milliseconds) => {
-    delays.push(milliseconds);
+for (const code of CONNECTION_ERROR_CODES) {
+  test('coder-fix retries the reply after ' + code + ' with a 30-second delay', async (t) => {
+    const env = handoffFixture(t);
+    const delays = [];
+    let posts = 0;
+    await env.run(({ method }) => {
+      if (method === 'GET') {
+        return pullRequest();
+      }
+      posts += 1;
+      if (posts === 1) {
+        throw new TypeError('fetch failed', { cause: { code } });
+      }
+      return Response.json({ id: 1 }, { status: 201 });
+    }, async (milliseconds) => {
+      delays.push(milliseconds);
+    });
+    assert.deepEqual(env.commands.map(({ method }) => method), [
+      'GET',
+      'POST',
+      'POST',
+    ]);
+    assert.deepEqual(delays, [30_000]);
+    assert.equal(env.read('.fix-pushed'), fix + '\n');
   });
-  assert.deepEqual(env.commands.map(({ method }) => method), [
-    'GET',
-    'POST',
-    'POST',
-  ]);
-  assert.deepEqual(delays, [30_000]);
-  assert.equal(env.read('.fix-pushed'), fix + '\n');
-});
+}
