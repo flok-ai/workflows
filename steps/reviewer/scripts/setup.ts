@@ -15,6 +15,11 @@ const readPolicy = {
   shouldRetry: isTransientGitHubError,
 };
 
+const PLAN_FILE        = 'plan.md';
+const ISSUE_FILE       = 'issue.json';
+const PR_SNAPSHOT_FILE = '.review-pr.json';
+const DIFF_FILE        = 'pr.diff';
+
 type Task = {
   workspace: string;
   repository: string;
@@ -22,40 +27,48 @@ type Task = {
   prUrl: string;
 };
 
-export async function reviewerSetup(
-  {
-    workspace,
-    repository,
-    issue,
-    prUrl,
-  }: Task,
-  client: ReturnType<typeof githubClient>,
-  planService: Parameters<typeof flok.downloadPlan>[0] = platformServices,
-) {
-  const repo = repositoryParts(repository);
-  const pull_number = pullNumber(repository, prUrl);
-  await flok.downloadPlan(planService, join(workspace, 'plan.md'));
-  console.log('Plan downloaded and verified');
-  await writeIssue(
-    client, repository, issue, join(workspace, 'issue.json'), readPolicy,
-  );
+type GitHubClient = ReturnType<typeof githubClient>;
+type Repo = ReturnType<typeof repositoryParts>;
 
+type PullRequestSnapshot = {
+  number: number;
+  baseRefOid: string;
+  headRefOid: string;
+};
+
+type PullRequestResponse = Awaited<ReturnType<GitHubClient['getPullRequest']>>['data'];
+
+function toPullRequestSnapshot(pr: PullRequestResponse, expectedNumber: number): PullRequestSnapshot {
+  const baseRefOid = pr.base?.sha;
+  const headRefOid = pr.head?.sha;
+  if (pr.number !== expectedNumber || !baseRefOid || !headRefOid) {
+    throw new PhaseError('GitHub returned incomplete pull request metadata');
+  }
+  return {
+    number: pr.number,
+    baseRefOid,
+    headRefOid,
+  };
+}
+
+async function fetchPullRequestSnapshot(
+  client: GitHubClient,
+  repo: Repo,
+  pull_number: number,
+) {
   const { data: pr } = await client.getPullRequest({
     ...repo,
     pull_number,
   }, readPolicy);
-  const baseRefOid = pr.base?.sha;
-  const headRefOid = pr.head?.sha;
-  if (pr.number !== pull_number || !baseRefOid || !headRefOid) {
-    throw new PhaseError('GitHub returned incomplete pull request metadata');
-  }
-  await writeFile(join(workspace, '.review-pr.json'), JSON.stringify({
-    number: pr.number,
-    baseRefOid,
-    headRefOid,
-  }) + '\n');
+  return toPullRequestSnapshot(pr, pull_number);
+}
 
-  // Compare the captured commits so a push during setup cannot change the diff.
+async function fetchDiffBetweenCommits(
+  client: GitHubClient,
+  repo: Repo,
+  baseRefOid: string,
+  headRefOid: string,
+) {
   const { data: diff } = await client.compareCommits({
     ...repo,
     base: baseRefOid,
@@ -64,7 +77,40 @@ export async function reviewerSetup(
   if (typeof diff !== 'string') {
     throw new PhaseError('GitHub did not return a diff');
   }
-  await writeFile(join(workspace, 'pr.diff'), diff);
+  return diff;
+}
+
+export async function reviewerSetup(
+  {
+    workspace,
+    repository,
+    issue,
+    prUrl,
+  }: Task,
+  client: GitHubClient,
+  planService: Parameters<typeof flok.downloadPlan>[0] = platformServices,
+) {
+  const repo        = repositoryParts(repository);
+  const pull_number = pullNumber(repository, prUrl);
+  const planPath    = join(workspace, PLAN_FILE);
+  const issuePath   = join(workspace, ISSUE_FILE);
+
+  await flok.downloadPlan(planService, planPath);
+  console.log('Plan downloaded and verified');
+  await writeIssue(
+    client, repository, issue, issuePath, readPolicy,
+  );
+
+  const snapshot = await fetchPullRequestSnapshot(
+    client, repo, pull_number,
+  );
+  await writeFile(join(workspace, PR_SNAPSHOT_FILE), JSON.stringify(snapshot) + '\n');
+
+  // Compare the captured commits so a push during setup cannot change the diff.
+  const diff = await fetchDiffBetweenCommits(
+    client, repo, snapshot.baseRefOid, snapshot.headRefOid,
+  );
+  await writeFile(join(workspace, DIFF_FILE), diff);
 }
 
 if (import.meta.main) {
