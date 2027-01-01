@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cloneRepository } from '../../shared/github-command.ts';
-import { githubClient, isTransientGitHubError, repositoryParts } from '../../shared/github.ts';
+import { githubClient, isIssueNumber, isTransientGitHubError, repositoryParts } from '../../shared/github.ts';
 import { writeIssue } from '../../shared/issue.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
@@ -14,7 +14,6 @@ const GH_READ_RETRY_DELAYS_MS = [
 const GH_CLONE_TIMEOUT_MS = 180_000;
 const GH_CLONE_RETRY_DELAYS_MS = [2_000] as const;
 
-const ISSUE_NUMBER_REGEX      = /^[1-9]\d*$/;
 const BRANCH_REF_PREFIX_REGEX = /^refs\/heads\//;
 
 const REPOSITORY_DIRECTORY = 'repository';
@@ -36,10 +35,6 @@ async function prepare<T>(action: () => Promise<T>, reason: string) {
     }
     throw new PhaseError(reason[0].toUpperCase() + reason.slice(1));
   }
-}
-
-function isIssueNumber(issue: string) {
-  return ISSUE_NUMBER_REGEX.test(issue);
 }
 
 // The ref prefix for every branch an agent creates for this issue.

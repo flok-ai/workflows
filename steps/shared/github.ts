@@ -8,9 +8,14 @@ export {
 } from './github-retry.ts';
 
 const GIT_COMMIT_SHA_REGEX = /^[a-f\d]{40}$/i;
+const ISSUE_NUMBER_REGEX   = /^[1-9]\d*$/;
 
 export function isGitCommitSha(value: unknown): value is string {
   return typeof value === 'string' && GIT_COMMIT_SHA_REGEX.test(value);
+}
+
+export function isIssueNumber(value: string) {
+  return ISSUE_NUMBER_REGEX.test(value);
 }
 
 export function repositoryParts(repository: string) {

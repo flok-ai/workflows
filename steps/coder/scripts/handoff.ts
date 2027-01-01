@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { readFileWithoutTrailingNewlines } from '../../shared/files.ts';
 import { GitHubConnectionError } from '../../shared/github-attempt.ts';
 import { githubCommand, localGit } from '../../shared/github-command.ts';
-import { githubClient, githubRetry, isTransientGitHubError, pullNumber, repositoryParts } from '../../shared/github.ts';
+import { githubClient, githubRetry, isIssueNumber, isTransientGitHubError, pullNumber, repositoryParts } from '../../shared/github.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
 
 type Wait = Parameters<typeof githubRetry>[1];
@@ -39,12 +39,7 @@ const PR_TITLE_FILE        = 'pr-title.txt';
 const PR_BODY_FILE         = 'pr-body.md';
 const PR_URL_FILE          = '.pr-url';
 
-const ISSUE_NUMBER_REGEX = /^\d+$/;
-const WHITESPACE_REGEX   = /\s/;
-
-function isIssueNumber(issue: string) {
-  return ISSUE_NUMBER_REGEX.test(issue);
-}
+const WHITESPACE_REGEX = /\s/;
 
 // Task branches look like agent/<issue>-<two to four lowercase words>.
 function isTaskBranchName(branch: string, issue: string) {

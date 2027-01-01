@@ -40,7 +40,7 @@ Each image installs `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint` and co
 
 - `index.ts` exposes plan upload and download. `plans.ts` handles the signed transfer and integrity checks.
 - `platform-services.ts` holds the service address and token reader used by plan transfer and step reporting. `post.ts` reads the recorded start time and calls the reporter with the role and exit status.
-- `github.ts` handles Octokit API requests and retry policy. Agent-step images install `@octokit/rest` from the root lockfile. `issue.ts` writes the shared issue document in the shape used by the step contracts.
+- `github.ts` holds the shared GitHub helpers. `github-client.ts` is the Octokit client that takes a request policy for each call, with `github-attempt.ts` and `github-retry.ts` underneath. Agent-step images install `@octokit/rest` from the root lockfile. `issue.ts` writes the shared issue document in the shape used by the step contracts. `files.ts` reads files without their trailing newlines. `review-verdict.ts` defines the reviewer's verdicts for the reviewer and coder-fix.
 - `github-command.ts` runs Git and the GitHub CLI for clone, checkout and push. It wraps commands with GNU `timeout` and keeps command stderr separate from the timeout monitor's diagnostics.
 
 #### Configured in workflows
@@ -96,9 +96,14 @@ Setup and handoff retry safe GitHub calls after HTTP 408, HTTP 5xx, or a transpo
 | Git push, remote lookup and PR checkout | 60 s | 3 | `GITHUB_GIT_TIMEOUT` |
 | Clone | 180 s | 2 | `GITHUB_CLONE_TIMEOUT` |
 
-Planner and reviewer declare the request policies in their setup and handoff files. Planner reads wait 2, 5 and 10 seconds between attempts. Reviewer setup reads wait 2 and 5 seconds. Planner clone waits 2 seconds before its second attempt and clears the partial checkout. The reviewer can retry a review post once after 30 seconds if connecting to GitHub failed before sending the request. An ambiguous post failure stops the handoff so it cannot post a duplicate.
+Every step declares its request policies in its own setup and handoff files, as named constants with a timeout, retry delays and a retry test. The GitHub client in `github-client.ts` takes a policy for each call. Reads retry on any transient failure. Writes retry only when GitHub cannot have received the request, and otherwise check what landed before repeating.
 
-Other calls that retry wait 2 seconds and then 5 seconds where a third attempt is allowed. Subprocess attempts allow 1 additional second to force termination. Comment posts get one attempt. An unrecovered transient failure exits with 75 and is reported by `post`.
+- Planner reads wait 2, 5 and 10 seconds between attempts. Reviewer, coder and coder-fix reads wait 2 and 5 seconds, except the coder's PR lookup, which waits 2 seconds once. A clone waits 2 seconds before its second attempt and clears the partial checkout.
+- Reviewer and coder-fix post their review or comment once, and again after 30 seconds only if connecting to GitHub failed before sending the request. An ambiguous failure stops the handoff so it cannot post a duplicate.
+- Coder creates its PR the same way, with a 2 second delay. After any other transient failure it looks for an existing PR for the branch, and creates another only if that lookup succeeds and finds none.
+- Coder pushes its branch once. After a transient failure it checks the remote head and pushes again only if the commit is not there. Coder-fix pushes to an existing branch and repeats a failed push up to two more times, because pushing a commit the remote already has changes nothing.
+
+An unrecovered transient failure exits with 75 and is reported by `post`. Subprocess attempts allow 1 additional second to force termination.
 
 The default timeouts and pauses give these upper bounds for GitHub calls, including coder's recovery lookups.
 
@@ -106,8 +111,8 @@ The default timeouts and pauses give these upper bounds for GitHub calls, includ
 | --- | --- | --- |
 | Planner | 524 s | 600 s |
 | Reviewer | 226 s | 300 s |
-| Coder | 1,008 s | 1,200 s |
-| Coder-fix | 925 s | 1,080 s |
+| Coder | 1,024 s | 1,200 s |
+| Coder-fix | 970 s | 1,080 s |
 
 The pod deadlines also cover model work and platform-services calls. The factory-v1 workflow deadline is 3,600 seconds and covers the sequential pods, including foreman and run reporting. Recalculate both budgets before increasing any timeout override.
 

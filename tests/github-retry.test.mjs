@@ -153,7 +153,11 @@ test('issue snapshots keep the exported comment shape', async (t) => {
     },
   }));
   await writeIssue(
-    client, 'example/repo', '7', join(env.directory, 'issue.json'),
+    client, 'example/repo', '7', join(env.directory, 'issue.json'), {
+      timeoutMs: 15_000,
+      retryDelaysMs: [],
+      shouldRetry: () => false,
+    },
   );
   assert.deepEqual(JSON.parse(env.read('issue.json')).comments, [
     {
@@ -195,29 +199,31 @@ test('coder setup retries SDK network failures and clears a partial clone', asyn
     'fi',
   ].join('\n'));
   let issueCalls = 0;
-  const client = githubClient('ghs_fixture', async () => {
-    issueCalls += 1;
-    if (issueCalls === 1) {
-      throw dnsFailure();
-    }
-    if (issueCalls === 2) {
-      return Response.json({}, { status: 408 });
-    }
-    return Response.json({
-      data: {
-        repository: {
-          issue: {
-            number: 7,
-            title: 'Fixture',
-            body: 'Fixture body',
-            url: 'https://github.com/example/repo/issues/7',
-            comments: { nodes: [] },
+  const { delays, wait } = collectDelays();
+  const client = githubClient(
+    'ghs_fixture', async () => {
+      issueCalls += 1;
+      if (issueCalls === 1) {
+        throw dnsFailure();
+      }
+      if (issueCalls === 2) {
+        return Response.json({}, { status: 408 });
+      }
+      return Response.json({
+        data: {
+          repository: {
+            issue: {
+              number: 7,
+              title: 'Fixture',
+              body: 'Fixture body',
+              url: 'https://github.com/example/repo/issues/7',
+              comments: { nodes: [] },
+            },
           },
         },
-      },
-    });
-  });
-  const { delays, wait } = collectDelays();
+      });
+    }, wait,
+  );
   await coderSetup(
     env.directory, 'example/repo', '7', client, {
       planService: fixturePlanService(),
