@@ -32,6 +32,11 @@ prompt: |
 
   - Where in the transcript or the pull request a reader should look.
 
+  Setup attempts to install npm dependencies for a root package.json in an
+  npm checkout. Read /workspace/dependencies.log if it exists. Install npm
+  dependencies if they are missing, incomplete, or package.json changed.
+  You may also install any other dependencies the repository needs.
+
   1. Read /workspace/plan.md, /workspace/issue.json (including comments),
      /workspace/review.md, and the applicable repository instructions in
      /workspace/repository. The PR branch is already checked out. If an input

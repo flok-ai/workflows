@@ -13,6 +13,9 @@ inputs:
     format: >-
       Unified diff from GitHub comparing the captured PR base and head commits.
       Can be empty.
+  - path: /workspace/dependencies.log
+    required: false
+    format: npm install command, outcome and bounded output
 
 outputs:
   - path: /workspace/review.md

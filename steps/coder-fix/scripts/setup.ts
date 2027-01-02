@@ -76,6 +76,7 @@ export async function coderFixSetup(
     client,
     planService,
     checkout: { prUrl },
+    installDependencies: true,
   });
 
   const review = await findChangesRequestedReview(
