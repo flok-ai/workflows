@@ -11,6 +11,7 @@ TypeScript for the two Node steps, foreman and run-reporter, plus render helpers
 | `run-reporter.ts` | [run-reporter](../steps/run-reporter/README.md) |
 | `github-context.ts`, `tldr.ts`, `platform-request-error.ts` | both |
 | `render-factory-v1.sh`, `check-template-stamps.yq` | `make render-workflows` |
+| `check-published-images.sh` | `make deploy-factory-v1`, `make preview-factory-v1`, `make update-all-workflows`: stops before applying when a step image in the render isn't in ACR |
 
 ## Foreman
 
