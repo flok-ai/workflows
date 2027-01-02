@@ -32,6 +32,10 @@ prompt: |
 
   - Where in the transcript or the pull request a reader should look.
 
+  Use the dependencies prepared by setup. First read /workspace/dependencies.log
+  if it exists. Reinstall only if it records a failure or package.json changed
+  after setup.
+
   1. Read /workspace/plan.md and /workspace/issue.json (including comments)
      and the applicable repository instructions in /workspace/repository.
      The checkout is already on main. If an input is missing, stop.

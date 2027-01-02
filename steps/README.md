@@ -42,7 +42,7 @@ Each image installs `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint` and co
 - `index.ts` exposes plan upload and download. `plans.ts` handles the signed transfer and integrity checks.
 - `platform-services.ts` holds the service address and token reader used by plan transfer and step reporting. `post.ts` reads the recorded start time and calls the reporter with the role and exit status.
 - `github.ts` holds the shared GitHub helpers. `github-client.ts` is the Octokit client that takes a request policy for each call, with `github-attempt.ts` and `github-retry.ts` underneath. Agent-step images install `@octokit/rest` from the root lockfile. `issue.ts` writes the shared issue document in the shape used by the step contracts. `files.ts` reads files without their trailing newlines. `review-verdict.ts` defines the reviewer's verdicts for the reviewer and coder-fix.
-- `workspace.ts` prepares inputs in order. It downloads and verifies the plan when needed, saves the issue, then checks out a branch, pull request or commit when needed. Reviewer setup captures the PR commits first so its writable checkout, diff and posted review refer to the same head.
+- `workspace.ts` prepares inputs in order. It downloads and verifies the plan when needed, saves the issue, then checks out a branch, pull request or commit when needed. Reviewer setup captures the PR commits first so its writable checkout, diff and posted review refer to the same head. After checkout, coder, coder-fix and reviewer install dependencies when the repository root has a `package.json`. Setup uses `npm ci` with a `package-lock.json` and `npm install` otherwise. Both include dev dependencies and allow lifecycle scripts.
 - `github-command.ts` runs Git and the GitHub CLI for clone, checkout and push. It wraps commands with GNU `timeout` and keeps command stderr separate from the timeout monitor's diagnostics.
 
 #### Configured in workflows
@@ -77,7 +77,7 @@ flowchart LR
 
 | Phase | Runs | Does |
 |---|---|---|
-| **Setup** | code | Fetches the step's inputs into `/workspace` (GitHub, platform-services) |
+| **Setup** | code | Fetches the step's inputs into `/workspace` (GitHub, platform-services) and installs npm dependencies where applicable |
 | **Work** | agent | Goose uses local task inputs and writes local outputs. Repository checks may use package registries. |
 | **Handoff** | code | Delivers the outputs, e.g. posts the review to GitHub. Only after work succeeds. |
 | **Post** | code | Reports the step to platform-services. Always runs. |
@@ -108,16 +108,16 @@ GitHub request policies specify a timeout, retry delays and a retry test. Shared
 
 An unrecovered transient failure exits with 75 and is reported by `post`. Subprocess attempts allow 1 additional second to force termination.
 
-The default timeouts and pauses give these upper bounds for GitHub calls, including coder's recovery lookups.
+The default timeouts and pauses give these upper bounds for GitHub calls, including coder's recovery lookups. Each applicable npm install gets one attempt under GNU `timeout`. Setup saves the command, outcome and final 200 lines (up to 64 KiB of output) in `/workspace/dependencies.log`. A failure or timeout produces one warning and setup continues. The planner skips installation, and checkouts without a root `package.json` have no dependency log.
 
-| Step | GitHub calls | Pod deadline |
-| --- | --- | --- |
-| Planner | 524 s | 600 s |
-| Reviewer | 714 s | 900 s |
-| Coder | 1,024 s | 1,200 s |
-| Coder-fix | 970 s | 1,080 s |
+| Step | GitHub calls | npm install including forced termination | Pod deadline |
+| --- | --- | --- | --- |
+| Planner | 524 s | — | 600 s |
+| Reviewer | 714 s | 301 s | 1,201 s |
+| Coder | 1,024 s | 301 s | 1,501 s |
+| Coder-fix | 970 s | 301 s | 1,381 s |
 
-The pod deadlines also cover model work and platform-services calls. The factory-v1 workflow deadline is 4,200 seconds and covers the sequential pods, including foreman and run reporting. Recalculate both budgets before increasing any timeout override.
+The pod deadlines also cover model work and platform-services calls. The factory-v1 workflow deadline is 5,103 seconds and covers the sequential pods, including foreman and run reporting. Recalculate both budgets before increasing any timeout override.
 
 ### Step contracts
 

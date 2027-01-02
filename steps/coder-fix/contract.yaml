@@ -12,6 +12,9 @@ inputs:
   - path: /workspace/review.md
     format: >-
       Latest reviewer comment ending in `Verdict: changes_requested`
+  - path: /workspace/dependencies.log
+    required: false
+    format: npm install command, outcome and bounded output
 
 outputs:
   - path: /workspace/repository

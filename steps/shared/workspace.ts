@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cloneRepository, githubCommand, localGit } from './github-command.ts';
 import { defaultReadPolicy, githubRetry, isGitCommitSha, isTransientGitHubError } from './github.ts';
@@ -10,6 +13,10 @@ import { PhaseError } from './run-phase.ts';
 const PLAN_FILE            = 'plan.md';
 const ISSUE_FILE           = 'issue.json';
 const REPOSITORY_DIRECTORY = 'repository';
+
+const DEPENDENCIES_LOG    = 'dependencies.log';
+const NPM_INSTALL_TIMEOUT = '300s';
+const TIMEOUT_SENT_TERM   = /^timeout: sending signal TERM to command /m;
 
 const clonePolicy = {
   timeoutMs: 180_000,
@@ -25,9 +32,55 @@ type WorkspaceOptions = {
   client: ReturnType<typeof githubClient>;
   planService?: Parameters<typeof downloadPlan>[0];
   checkout?: { branch: string } | { prUrl: string } | { commit: string };
+  installDependencies?: boolean;
   readPolicy?: GitHubRequestPolicy;
   wait?: Wait;
 };
+
+async function installNpmDependencies(workspace: string, destination: string) {
+  if (!existsSync(join(destination, 'package.json'))) {
+    return;
+  }
+
+  const command = existsSync(join(destination, 'package-lock.json')) ? 'ci' : 'install';
+  // Keep the timeout diagnostic separate from npm output, and bound the log even
+  // when a lifecycle script emits a long line. pipefail preserves timeout's status.
+  const result = spawnSync(
+    'bash', [
+      '-o',
+      'pipefail',
+      '-c',
+      `timeout --verbose --kill-after=1s "$1" \
+        sh -c 'exec npm "$1" --include=dev 2>&1' npm-install "$2" |
+        tail -n 200 | tail -c 65536`,
+      'install-dependencies',
+      NPM_INSTALL_TIMEOUT,
+      command,
+    ], {
+      cwd: destination,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        LC_ALL: 'C',
+        npm_config_cache: '/tmp/npm-cache',
+      },
+    },
+  );
+  const status = result.status;
+  const timedOut = (status === 124 || status === 137) && TIMEOUT_SENT_TERM.test(result.stderr ?? '');
+  let outcome = 'succeeded (exit 0)';
+  if (timedOut) {
+    outcome = 'timed out after ' + NPM_INSTALL_TIMEOUT;
+  } else if (status !== 0) {
+    outcome = status === null ? 'could not run npm' : 'npm exited ' + status;
+  }
+
+  const log = `Command: npm ${command} --include=dev\nResult: ${outcome}\n\n`;
+  await writeFile(join(workspace, DEPENDENCIES_LOG), log + (result.stdout ?? ''));
+  if (status !== 0) {
+    console.warn('Dependency install failed: ' + outcome);
+  }
+}
 
 async function prepareFromGitHub(operation: string, action: () => Promise<unknown>) {
   try {
@@ -81,6 +134,7 @@ export async function prepareWorkspace({
   client,
   planService,
   checkout,
+  installDependencies = false,
   readPolicy = defaultReadPolicy,
   wait,
 }: WorkspaceOptions) {
@@ -123,5 +177,8 @@ export async function prepareWorkspace({
     await checkoutCommit(
       destination, checkout.commit, wait,
     );
+  }
+  if (installDependencies) {
+    await installNpmDependencies(workspace, destination);
   }
 }

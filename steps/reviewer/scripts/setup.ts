@@ -94,6 +94,7 @@ export async function reviewerSetup(
     client,
     planService,
     checkout: { commit: snapshot.headRefOid },
+    installDependencies: true,
   });
 
   // Compare the captured commits so a push during setup cannot change the diff.

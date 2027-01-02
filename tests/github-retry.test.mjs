@@ -57,6 +57,7 @@ function fixture(t) {
   for (const name of [
     'git',
     'gh',
+    'npm',
     'timeout',
   ]) {
     write(name + '.calls', '');
@@ -413,6 +414,95 @@ for (const {
     } else {
       assert.deepEqual(env.calls('gh'), [clone, 'pr checkout ' + prUrl]);
       assert.equal(env.read('repository/pr-checked-out'), '');
+    }
+  });
+}
+
+test('planner setup skips npm even when the checkout has a package.json', async (t) => {
+  const env = fixture(t);
+  env.mock('gh', 'echo "{}" > "$4/package.json"');
+  env.mock('npm', 'exit 1');
+  const client = githubClient('ghs_fixture', async (url) => new URL(url).pathname === '/graphql' ? issueResponse() : Response.json([]));
+  await plannerSetup(
+    env.directory, 'example/repo', '7', client,
+  );
+  assert.deepEqual(env.calls('npm'), []);
+  assert.throws(() => env.read('dependencies.log'), { code: 'ENOENT' });
+});
+
+for (const {
+  command, script, outcome,
+} of [
+    {
+      command: 'ci',
+      script: 'seq 205; echo stderr-tail >&2',
+      outcome: 'succeeded (exit 0)',
+    },
+    {
+      command: 'install',
+      script: 'echo npm-failure >&2; exit 75',
+      outcome: 'npm exited 75',
+    },
+    {
+      command: 'install',
+      script: 'echo before-timeout; sleep 5',
+      outcome: 'timed out after 300s',
+    },
+    { outcome: 'no package.json' },
+  ]) {
+  test('workspace dependency setup handles ' + outcome, async (t) => {
+    const env = fixture(t);
+    const warning = t.mock.method(
+      console, 'warn', () => {},
+    );
+    env.mock('gh', `set -e
+      if [ "$1" = repo ]; then
+        touch "$4/cloned"
+      else
+        test -f cloned
+        touch pr-checked-out
+        ${command ? 'echo "{}" > package.json' : ''}
+        ${command === 'ci' ? 'echo "{}" > package-lock.json' : ''}
+      fi`);
+    env.mock('npm', `set -e
+      test -f pr-checked-out
+      test "$npm_config_cache" = /tmp/npm-cache
+      ${script ?? 'exit 99'}`);
+    if (outcome.startsWith('timed out')) {
+      env.mock('timeout', `set -e
+        real_timeout=$(command -p -v timeout)
+        if [ "$5" = -c ] && [ "$7" = npm-install ]; then
+          test "$3" = 300s
+          shift 3
+          exec "$real_timeout" --verbose --kill-after=1s 0.1s "$@"
+        fi
+        exec "$real_timeout" "$@"`);
+    }
+
+    await prepareWorkspace({
+      workspace: env.directory,
+      repository: 'example/repo',
+      issue: '7',
+      client: githubClient('ghs_fixture', async () => issueResponse()),
+      checkout: { prUrl },
+      installDependencies: true,
+    });
+
+    if (!command) {
+      assert.deepEqual(env.calls('npm'), []);
+      assert.throws(() => env.read('dependencies.log'), { code: 'ENOENT' });
+      assert.equal(warning.mock.callCount(), 0);
+      return;
+    }
+    assert.deepEqual(env.calls('npm'), [command + ' --include=dev']);
+    const log = env.read('dependencies.log');
+    assert.ok(log.startsWith(`Command: npm ${command} --include=dev\nResult: ${outcome}\n\n`));
+    if (command === 'ci') {
+      assert.equal(log.split('\n\n')[1], Array.from({ length: 199 }, (_, i) => i + 7).join('\n') + '\nstderr-tail\n');
+      assert.equal(warning.mock.callCount(), 0);
+    } else {
+      assert.match(log, /npm-failure|before-timeout/);
+      assert.deepEqual(warning.mock.calls.map((call) => call.arguments), [['Dependency install failed: ' + outcome]]);
     }
   });
 }

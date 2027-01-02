@@ -19,12 +19,12 @@ What each step retries, how long each call may take and when the pod stops. This
 | --- | --- | --- |
 | foreman | 180 s | `steps/foreman/workflow-template.yaml` |
 | planner | 600 s | `steps/planner/workflow-template.yaml` |
-| coder | 1,200 s | `steps/coder/workflow-template.yaml` |
-| reviewer | 300 s | `steps/reviewer/workflow-template.yaml` |
-| coder-fix | 1,080 s | `steps/coder-fix/workflow-template.yaml` |
+| coder | 1,501 s | `steps/coder/workflow-template.yaml` |
+| reviewer | 1,201 s | `steps/reviewer/workflow-template.yaml` |
+| coder-fix | 1,381 s | `steps/coder-fix/workflow-template.yaml` |
 | run-reporter (exit handler) | 60 s | `steps/run-reporter/workflow-template.yaml` |
 
-The whole factory-v1 run has a 3,600 s deadline. Pod deadlines also cover model work and platform-services calls.
+The whole factory-v1 run has a 5,103 s deadline. Pod deadlines also cover model work and platform-services calls. Coder, reviewer and coder-fix each allow 300 seconds for one npm install attempt and one additional second to force termination. Setup records a failed attempt and continues.
 
 ## Planner
 

@@ -22,6 +22,7 @@ export async function coderSetup(
     client,
     planService: options.planService ?? platformServices,
     checkout: { branch: 'main' },
+    installDependencies: true,
     wait: options.wait,
   });
 }

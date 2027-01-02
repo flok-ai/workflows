@@ -18,9 +18,14 @@ Write /workspace/summary.md before finishing, including when stopping for a fail
 
 - Where in the transcript or the pull request a reader should look.
 
+Use the dependencies prepared by setup. First read /workspace/dependencies.log
+if it exists. Reinstall only if it records a failure or package.json changed
+after setup.
+Report a failed install of the reviewed commit as a finding.
+
 1. Read /workspace/plan.md, /workspace/issue.json (including its comments), and /workspace/pr.diff. The reviewed commit is checked out in /workspace/repository. If a required input is missing or unreadable, stop without writing a verdict. An empty diff is valid.
 
-2. Review the diff against the issue and verified plan. Read the surrounding code in /workspace/repository. Follow the repository's instructions to install dependencies and run its checks, such as tests, lint and type checks. Report which checks ran, their results, and any checks you could not run.
+2. Review the diff against the issue and verified plan. Read the surrounding code in /workspace/repository. Follow the repository's instructions to run its checks, such as tests, lint and type checks. Report which checks ran, their results, and any checks you could not run.
 
 3. Report concrete, actionable findings with file locations. Choose changes_requested for in-scope issues that must be fixed, including a failing required check, or approve if there are none.
 

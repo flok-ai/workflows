@@ -20,7 +20,7 @@ spec:
   executor:
     serviceAccountName: argo-executor
   # Covers the sequential pod deadlines, including coder-fix and reporting.
-  activeDeadlineSeconds: 4200
+  activeDeadlineSeconds: 5103
   ttlStrategy:
     secondsAfterCompletion: 3600
   arguments:
