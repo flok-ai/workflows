@@ -17,5 +17,5 @@ USER 1000:1000
 COPY --from=shared report-step.ts post.ts platform-services.ts index.ts plans.ts run-phase.ts github.ts github-attempt.ts github-client.ts github-retry.ts issue.ts review-verdict.ts files.ts github-command.ts workspace.ts /opt/flok/steps/shared/
 # hadolint ignore=DL3022
 COPY --from=shared --chmod=0555 entrypoint.sh /usr/local/bin/reviewer-entrypoint
-COPY recipe.yaml contract.yaml /opt/flok/
+COPY recipe.yaml prompt.md contract.yaml /opt/flok/
 COPY scripts/ /opt/flok/steps/reviewer/scripts/
