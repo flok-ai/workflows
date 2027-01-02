@@ -27,6 +27,7 @@ Each image is built `FROM agent-base`, which provides the toolchain (Goose, `gh`
 ├── Dockerfile
 ├── contract.yaml            → /opt/flok/contract.yaml
 ├── recipe.yaml              → /opt/flok/recipe.yaml
+├── prompt.md                → /opt/flok/prompt.md (reviewer; the recipe includes it)
 ├── scripts/                 → /opt/flok/steps/<step>/scripts/
 │   ├── setup.ts
 │   ├── work.sh

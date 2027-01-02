@@ -33,12 +33,12 @@ test('the reviewer contract lists exactly the verdicts in review-verdict.ts', ()
 });
 
 for (const verdict of VERDICTS) {
-  test('the reviewer contract, recipe and work script agree on "' + verdict + '"', () => {
+  test('the reviewer contract, prompt and work script agree on "' + verdict + '"', () => {
     const review = contractFile(
       'reviewer', 'outputs', '/workspace/review.md',
     );
     assert.ok(review.format?.includes(verdictLine(verdict)), 'review.md format mentions ' + verdictLine(verdict));
-    assert.ok(readText('steps/reviewer/recipe.yaml').includes('"' + verdictLine(verdict) + '"'));
+    assert.ok(readText('steps/reviewer/prompt.md').includes('"' + verdictLine(verdict) + '"'));
     assert.ok(readText('steps/reviewer/scripts/work.sh').includes('printf %s ' + verdict + ' |'));
   });
 }
