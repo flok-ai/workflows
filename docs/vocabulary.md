@@ -41,7 +41,7 @@ flok's hierarchy is **workflow > step > phase**.
 | Term | Definition |
 | --- | --- |
 | **agent-base** | The toolchain image from agent-images (Goose, Node, `gh`, `git`, `agent-entrypoint`). Agent step images build `FROM` it. |
-| **step image** | Each step's own image, built by `docker-bake.hcl`. It holds that step's own recipe, scripts and contract (and `prompt.md` for an agent step), plus shared files. It holds no other step's files. |
+| **step image** | The image built for a step by `docker-bake.hcl`. It contains the step's scripts and the shared files it uses. Each agent step image also contains its recipe, `prompt.md`, contract, and the shared `summary.md`. |
 | **workflows version** | `git describe --tags --always` of this repository, for example `v0.3.0-28-g5e81c1e`. It's the step image tag and foreman's `workflows-version`. |
 | **agent-base tag** | The agent-base version a step image builds on, set in `docker-bake.hcl`. |
 
