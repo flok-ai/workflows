@@ -59,6 +59,7 @@ if (import.meta.main) {
   - `Run registration returned HTTP 503` (`scripts/foreman.ts`)
   - `Run report recorded`, `Run report failed` (`scripts/run-reporter.ts`)
   - `Step report recorded`, `Transcript upload failed` (`steps/shared/report-step.ts`)
+- Name the layer that failed: local Git or the forge (today GitHub). Don't infer the cause; diagnosing further, for example whether GitHub was available, is a separate step.
 - A response with a bad status: `<operation> returned HTTP <status>`.
 - No response: `<operation> failed`, or `<operation> timed out` when the error's `name` is `TimeoutError` (`scripts/github-context.ts`, `scripts/tldr.ts`).
 
