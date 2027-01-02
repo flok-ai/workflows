@@ -99,7 +99,7 @@ Good and bad:
 
 - Factory-v1 GitHub calls log fixed retry and failure messages, including the numeric HTTP status for permanent client errors. The subprocess helper inspects stderr privately and forwards stdout only after a successful call.
 - TypeScript phases use `PhaseError` for fixed operation messages and exit codes. The plan helpers use `PlanError` for fixed transfer messages. `runPhase()` logs those messages and uses a fixed fallback for other errors.
-- Planner setup runs in the main container. `runPhase` logs the setup failure reason, and the entrypoint passes the exit code to `post`.
+- Shared workspace setup reports GitHub failures as exit 75 when transient and exit 1 otherwise. Planner setup runs in the main container. `runPhase` logs the setup failure reason, and the entrypoint passes the exit code to `post`.
 
 ## Exit codes
 

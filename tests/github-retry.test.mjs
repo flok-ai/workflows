@@ -309,7 +309,7 @@ const setupFailures = [
   {
     status: 1,
     matchingRefs: 'return Response.json([]);',
-    reason: 'Repository checkout clone failed: GitHub request failed',
+    reason: 'Repository clone failed: GitHub request failed',
   },
   {
     status: 75,
@@ -414,6 +414,57 @@ for (const {
       assert.deepEqual(env.calls('gh'), [clone, 'pr checkout ' + prUrl]);
       assert.equal(env.read('repository/pr-checked-out'), '');
     }
+  });
+}
+
+test('prepareWorkspace reports a permanent issue lookup failure as exit 1', async (t) => {
+  const env = fixture(t);
+  const client = githubClient('ghs_fixture', async () => Response.json({}, { status: 403 }));
+  await assert.rejects(prepareWorkspace({
+    workspace: env.directory,
+    repository: 'example/repo',
+    issue: '7',
+    client,
+    checkout: { branch: 'main' },
+  }), {
+    exitCode: 1,
+    message: 'Issue lookup failed: GitHub request returned HTTP 403',
+  });
+  assert.deepEqual(env.calls('gh'), []);
+});
+
+for (const status of [128, 75]) {
+  test('prepareWorkspace normalizes clone and PR checkout failures for status ' + status, async (t) => {
+    const env = fixture(t);
+    const failure = status === 75
+      ? 'echo "HTTP 503" >&2; exit 1'
+      : 'exit 128';
+    env.mock('gh', failure);
+    const options = {
+      workspace: env.directory,
+      repository: 'example/repo',
+      issue: '7',
+      client: githubClient('ghs_fixture', async () => issueResponse()),
+      wait: async () => {},
+    };
+    const exitCode = status === 75 ? 75 : 1;
+    const detail = status === 75 ? 'GitHub temporarily unavailable' : 'GitHub request failed';
+    await assert.rejects(prepareWorkspace({
+      ...options,
+      checkout: { branch: 'main' },
+    }), {
+      exitCode,
+      message: 'Repository clone failed: ' + detail,
+    });
+
+    env.mock('gh', 'if [ "$1" = repo ]; then exit 0; fi\n' + failure);
+    await assert.rejects(prepareWorkspace({
+      ...options,
+      checkout: { prUrl },
+    }), {
+      exitCode,
+      message: 'Pull request checkout failed: ' + detail,
+    });
   });
 }
 

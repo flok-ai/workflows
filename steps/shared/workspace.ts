@@ -29,6 +29,17 @@ type WorkspaceOptions = {
   wait?: Wait;
 };
 
+async function prepareFromGitHub(operation: string, action: () => Promise<unknown>) {
+  try {
+    await action();
+  } catch (error) {
+    if (error instanceof PhaseError) {
+      throw new PhaseError(operation + ': ' + error.message, isTransientGitHubError(error) ? 75 : 1);
+    }
+    throw new PhaseError(operation);
+  }
+}
+
 export async function prepareWorkspace({
   workspace,
   repository,
@@ -43,9 +54,9 @@ export async function prepareWorkspace({
     await downloadPlan(planService, join(workspace, PLAN_FILE));
     console.log('Plan downloaded and verified');
   }
-  await writeIssue(
+  await prepareFromGitHub('Issue lookup failed', () => writeIssue(
     client, repository, issue, join(workspace, ISSUE_FILE), readPolicy,
-  );
+  ));
   if (!checkout) {
     return;
   }
@@ -56,19 +67,12 @@ export async function prepareWorkspace({
     '--branch',
     checkout.branch,
   ] : [];
-  try {
-    await cloneRepository(
-      repository, destination, cloneArgs, wait, clonePolicy,
-    );
-  } catch (error) {
-    if (error instanceof PhaseError) {
-      throw new PhaseError('Repository checkout clone failed: ' + error.message, error.exitCode);
-    }
-    throw error;
-  }
+  await prepareFromGitHub('Repository clone failed', () => cloneRepository(
+    repository, destination, cloneArgs, wait, clonePolicy,
+  ));
 
   if ('prUrl' in checkout) {
-    await githubRetry(
+    await prepareFromGitHub('Pull request checkout failed', () => githubRetry(
       () => githubCommand(
         'gh', [
           'pr',
@@ -76,6 +80,6 @@ export async function prepareWorkspace({
           checkout.prUrl,
         ], destination,
       ), wait, PR_CHECKOUT_RETRY_DELAYS_MS,
-    );
+    ));
   }
 }

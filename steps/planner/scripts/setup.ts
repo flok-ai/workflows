@@ -71,23 +71,15 @@ export async function plannerSetup(
     throw new PhaseError('Precondition failed: task branch already exists: ' + branches, 78);
   }
 
-  try {
-    await prepareWorkspace({
-      workspace,
-      repository,
-      issue,
-      client: github,
-      checkout: { branch: 'main' },
-      readPolicy,
-      wait,
-    });
-  } catch (error) {
-    // Planner preparation reports 75 for transient GitHub failures and 1 for other failures.
-    if (error instanceof PhaseError && error.exitCode !== 75) {
-      throw new PhaseError(error.message);
-    }
-    throw error;
-  }
+  await prepareWorkspace({
+    workspace,
+    repository,
+    issue,
+    client: github,
+    checkout: { branch: 'main' },
+    readPolicy,
+    wait,
+  });
 }
 
 if (import.meta.main) {
