@@ -10,6 +10,7 @@ import { plannerSetup } from '../steps/planner/scripts/setup.ts';
 import { cloneRepository, githubCommand } from '../steps/shared/github-command.ts';
 import { githubAttempt, githubClient, githubRetry } from '../steps/shared/github.ts';
 import { writeIssue } from '../steps/shared/issue.ts';
+import { prepareWorkspace } from '../steps/shared/workspace.ts';
 import { fixturePlanService } from './fixtures/plan-service.mjs';
 
 const prUrl = 'https://github.com/example/repo/pull/42';
@@ -209,19 +210,7 @@ test('coder setup retries SDK network failures and clears a partial clone', asyn
       if (issueCalls === 2) {
         return Response.json({}, { status: 408 });
       }
-      return Response.json({
-        data: {
-          repository: {
-            issue: {
-              number: 7,
-              title: 'Fixture',
-              body: 'Fixture body',
-              url: 'https://github.com/example/repo/issues/7',
-              comments: { nodes: [] },
-            },
-          },
-        },
-      });
+      return issueResponse();
     }, wait,
   );
   await coderSetup(
@@ -254,7 +243,7 @@ for (const status of [
   });
 }
 
-test('planner setup records the transient failure reason after four attempts', async (t) => {
+test('planner setup reports the transient failure reason after four attempts', async (t) => {
   const env = fixture(t);
   let calls = 0;
   const { delays, wait } = collectDelays();
@@ -276,11 +265,10 @@ test('planner setup records the transient failure reason after four attempts', a
     5_000,
     10_000,
   ]);
-  assert.equal(env.read('.setup-reason'), 'GitHub unavailable: task branch check failed\n');
   assert.deepEqual(env.calls('gh'), []);
 });
 
-test('planner setup records exit 78 when a task branch is already present', async (t) => {
+test('planner setup reports exit 78 when a task branch is already present', async (t) => {
   const env = fixture(t);
   const client = githubClient('ghs_fixture', async (url) => {
     assert.match(decodeURIComponent(new URL(url).pathname), /\/git\/matching-refs\/heads\/agent\/7-$/);
@@ -293,27 +281,192 @@ test('planner setup records exit 78 when a task branch is already present', asyn
     exitCode: 78,
     message: reason,
   });
-  assert.equal(env.read('.setup-reason'), reason + '\n');
   assert.deepEqual(env.calls('gh'), []);
 });
 
-test('the entrypoint forwards the init status and reason to the main phase and post', (t) => {
-  const env = fixture(t);
-  const reason = 'GitHub unavailable: task branch check failed\n';
-  env.write('scripts/setup.ts', 'process.exitCode = 75;\n');
-  env.write('.setup-reason', reason);
-  env.write('scripts/work.sh', 'printf "Work ran\\n"\n');
-  env.write('post.ts', 'console.log("Post received " + process.argv[2]);\n');
+function issueResponse() {
+  return Response.json({
+    data: {
+      repository: {
+        issue: {
+          number: 7,
+          title: 'Fixture',
+          body: 'Fixture body',
+          url: 'https://github.com/example/repo/issues/7',
+          comments: { nodes: [] },
+        },
+      },
+    },
+  });
+}
 
-  assert.equal(env.entrypoint('init').status, 0);
-  assert.equal(env.read('.setup-result'), '75\n');
-  const run = env.entrypoint('run');
-  assert.equal(
-    run.status, 75, run.stderr,
-  );
-  assert.equal(run.stdout, 'Post received 75\n');
-  assert.equal(run.stderr, reason);
+const setupFailures = [
+  {
+    status: 78,
+    matchingRefs: `return Response.json([{ ref: 'refs/heads/${taskBranch}' }]);`,
+    reason: 'Precondition failed: task branch already exists: ' + taskBranch,
+  },
+  {
+    status: 1,
+    matchingRefs: 'return Response.json([]);',
+    reason: 'Repository clone failed: GitHub request failed',
+  },
+  {
+    status: 75,
+    matchingRefs: 'return Response.json({}, { status: 503 });',
+    reason: 'GitHub unavailable: task branch check failed',
+  },
+];
+
+for (const {
+  status, matchingRefs, reason,
+} of setupFailures) {
+  test('the entrypoint logs planner setup failure and reports exit ' + status, (t) => {
+    const env = fixture(t);
+    const setup = new URL('../steps/planner/scripts/setup.ts', import.meta.url);
+    const github = new URL('../steps/shared/github.ts', import.meta.url);
+    const phases = new URL('../steps/shared/run-phase.ts', import.meta.url);
+    env.mock('gh', 'exit 128');
+    env.write('scripts/setup.ts', `
+      import { plannerSetup } from '${setup.href}';
+      import { githubClient } from '${github.href}';
+      import { runPhase } from '${phases.href}';
+
+      const wait = async () => {};
+      const client = githubClient('ghs_fixture', async (url) => {
+        if (new URL(url).pathname.endsWith('/graphql')) {
+          return (${issueResponse.toString()})();
+        }
+        ${matchingRefs}
+      }, wait);
+      await runPhase(() => plannerSetup(process.env.TEST_DIR, 'example/repo', '7', client, wait), 'Planner setup failed');
+    `);
+    env.write('scripts/work.sh', 'echo Work ran');
+    env.write('scripts/handoff.ts', 'console.log("Handoff ran");');
+    env.write('post.ts', 'console.log("Post received " + process.argv[2]);');
+
+    const run = env.entrypoint('run');
+    assert.equal(run.status, status);
+    assert.equal(run.stdout, 'Post received ' + status + '\n');
+    assert.equal(run.stderr.trimEnd().split('\n').at(-1), reason);
+  });
+}
+
+const workspaceCases = [
+  {
+    step: 'planner',
+    checkout: { branch: 'main' },
+    withPlan: false,
+  },
+  {
+    step: 'coder',
+    checkout: { branch: 'main' },
+    withPlan: true,
+  },
+  {
+    step: 'coder-fix',
+    checkout: { prUrl },
+    withPlan: true,
+  },
+  {
+    step: 'reviewer',
+    withPlan: true,
+  },
+];
+
+for (const {
+  step, checkout, withPlan,
+} of workspaceCases) {
+  test('prepareWorkspace prepares inputs for ' + step + ' in order', async (t) => {
+    const env = fixture(t);
+    env.mock('gh', `set -e
+      if [ "$1" = repo ]; then
+        test -f "$TEST_DIR/issue.json"
+        touch "$4/cloned"
+      else
+        test -f cloned
+        touch pr-checked-out
+      fi`);
+    const client = githubClient('ghs_fixture', async () => {
+      if (withPlan) {
+        assert.equal(env.read('plan.md'), 'Fixture plan\n');
+      } else {
+        assert.throws(() => env.read('plan.md'), { code: 'ENOENT' });
+      }
+      return issueResponse();
+    });
+    await prepareWorkspace({
+      workspace: env.directory,
+      repository: 'example/repo',
+      issue: '7',
+      client,
+      planService: withPlan ? fixturePlanService() : undefined,
+      checkout,
+    });
+
+    assert.equal(JSON.parse(env.read('issue.json')).number, 7);
+    const clone = 'repo clone example/repo ' + join(env.directory, 'repository');
+    if (!checkout) {
+      assert.deepEqual(env.calls('gh'), []);
+    } else if (checkout.branch) {
+      assert.deepEqual(env.calls('gh'), [clone + ' -- --branch main']);
+    } else {
+      assert.deepEqual(env.calls('gh'), [clone, 'pr checkout ' + prUrl]);
+      assert.equal(env.read('repository/pr-checked-out'), '');
+    }
+  });
+}
+
+test('prepareWorkspace reports a permanent issue lookup failure as exit 1', async (t) => {
+  const env = fixture(t);
+  const client = githubClient('ghs_fixture', async () => Response.json({}, { status: 403 }));
+  await assert.rejects(prepareWorkspace({
+    workspace: env.directory,
+    repository: 'example/repo',
+    issue: '7',
+    client,
+    checkout: { branch: 'main' },
+  }), {
+    exitCode: 1,
+    message: 'Issue lookup failed: GitHub request returned HTTP 403',
+  });
+  assert.deepEqual(env.calls('gh'), []);
 });
+
+for (const status of [128, 75]) {
+  test('prepareWorkspace normalizes clone and PR checkout failures for status ' + status, async (t) => {
+    const env = fixture(t);
+    const failure = status === 75
+      ? 'echo "HTTP 503" >&2; exit 1'
+      : 'exit 128';
+    env.mock('gh', failure);
+    const options = {
+      workspace: env.directory,
+      repository: 'example/repo',
+      issue: '7',
+      client: githubClient('ghs_fixture', async () => issueResponse()),
+      wait: async () => {},
+    };
+    const exitCode = status === 75 ? 75 : 1;
+    const detail = status === 75 ? 'GitHub temporarily unavailable' : 'GitHub request failed';
+    await assert.rejects(prepareWorkspace({
+      ...options,
+      checkout: { branch: 'main' },
+    }), {
+      exitCode,
+      message: 'Repository clone failed: ' + detail,
+    });
+
+    env.mock('gh', 'if [ "$1" = repo ]; then exit 0; fi\n' + failure);
+    await assert.rejects(prepareWorkspace({
+      ...options,
+      checkout: { prUrl },
+    }), {
+      exitCode,
+      message: 'Pull request checkout failed: ' + detail,
+    });
+  });
+}
 
 test('the entrypoint dispatches a TypeScript phase and passes its status to post', (t) => {
   const env = fixture(t);

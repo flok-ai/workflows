@@ -28,7 +28,6 @@
         name: planner
       fieldPaths:
         - spec.templates.[name=planner].container.image
-        - spec.templates.[name=planner].initContainers.[name=setup].image
       options: *image-tag
     - select:
         kind: WorkflowTemplate
