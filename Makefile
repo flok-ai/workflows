@@ -136,11 +136,14 @@ render-workflows: build-factory-v1 build-factory-v1-preview render-poc render-ag
 
 # Deploy only production factory-v1 and its dependencies.
 deploy-factory-v1: require-production-checkout build-factory-v1
+	sh scripts/check-published-images.sh $(BUILD_DIR)/factory-v1/manifests.yaml
 	@echo 'Deploying production factory-v1'
 	kubectl apply -f $(BUILD_DIR)/factory-v1/manifests.yaml
 
 # Build and lint before replacing a preview. Both labels keep the deletion scoped.
+# CI publishes images only for main and tags: publish a branch's images first.
 preview-factory-v1: require-clean-checkout require-preview-branch build-factory-v1-preview
+	sh scripts/check-published-images.sh $(BUILD_DIR)/factory-v1-preview/manifests.yaml
 	@echo 'Deploying $(PREVIEW_TEMPLATE) for $(BRANCH)'
 	@owner=$$(kubectl get workflowtemplate $(PREVIEW_TEMPLATE) -n agents --ignore-not-found \
 	  -o 'jsonpath={.metadata.labels.flok-ai\.com/branch}') || exit $$?; \
@@ -168,6 +171,7 @@ deploy-agent-smoke-test: require-clean-checkout render-agent-smoke-test
 
 # Render and lint all production workflows before applying any of them.
 update-all-workflows: require-production-checkout build-factory-v1 render-poc render-agent-smoke-test
+	sh scripts/check-published-images.sh $(BUILD_DIR)/factory-v1/manifests.yaml
 	@echo 'Deploying all production workflows'
 	kubectl apply -f $(BUILD_DIR)/poc/manifests.yaml
 	kubectl apply -f $(BUILD_DIR)/agent-smoke-test/manifests.yaml

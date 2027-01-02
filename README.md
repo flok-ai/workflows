@@ -105,6 +105,7 @@ make update-all-workflows   # all three workflows
 
 - Deploys require a clean checkout. `deploy-factory-v1` and `update-all-workflows` also require `main` to match GitHub's `origin/main`.
 - Before deploying factory-v1, publish its step images from the same commit with `make publish-factory-images`. Both production and preview use the same image tag for that commit.
+- `deploy-factory-v1`, `update-all-workflows` and `preview-factory-v1` check that every step image in the render is published before they apply anything. A missing image stops the deploy with a list of what's missing. The check needs `az acr login`.
 - [publish.yml](.github/workflows/publish.yml) publishes the same images on every push to `main` and every `v*.*.*` tag, using the `production` environment: secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and variable `AZURE_ACR_NAME`. ACR tags are immutable, so re-running a job for an already published version fails.
 
 ### Branch preview
@@ -117,7 +118,8 @@ make delete-factory-v1-preview
 ```
 
 - A preview works from any clean branch, including `main`, and runs in `agents`. The top-level template, its six step templates and its ConfigMaps get the same seven-character commit suffix.
-- `make preview-factory-v1` renders and lints the new preview, then removes that branch’s previous preview before applying the new one. The branch and preview status labels scope both replacement and deletion.
+- CI publishes images only for `main` and version tags, so publish a branch's images yourself before its preview.
+- `make preview-factory-v1` renders and lints the new preview, checks that its images are published, then removes that branch’s previous preview before applying the new one. The branch and preview status labels scope both replacement and deletion.
 - Preview names identify a commit. If two branches point to the same commit, its preview belongs to the branch that deployed it first. Branch names must produce distinct labels after normalization and truncation to 63 characters.
 
 | Setting | Where |
