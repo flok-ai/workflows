@@ -53,7 +53,7 @@ async function checkoutCommit(
     if (!(error instanceof PhaseError)) {
       throw error;
     }
-    await githubRetry(
+    await prepareFromGitHub('Commit fetch failed', () => githubRetry(
       () => githubCommand(
         'git', [
           'fetch',
@@ -61,15 +61,17 @@ async function checkoutCommit(
           commit,
         ], destination,
       ), wait, clonePolicy.retryDelaysMs, clonePolicy.shouldRetry,
-    );
+    ));
   }
-  githubCommand(
-    'git', [
+  try {
+    localGit(destination, [
       'checkout',
       '--detach',
       commit,
-    ], destination,
-  );
+    ]);
+  } catch {
+    throw new PhaseError('Commit checkout failed: could not check out ' + commit.slice(0, 7));
+  }
 }
 
 export async function prepareWorkspace({
@@ -118,8 +120,8 @@ export async function prepareWorkspace({
     ));
   }
   if ('commit' in checkout) {
-    await prepareFromGitHub('Commit checkout failed', () => checkoutCommit(
+    await checkoutCommit(
       destination, checkout.commit, wait,
-    ));
+    );
   }
 }

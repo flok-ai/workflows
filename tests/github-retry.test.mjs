@@ -465,6 +465,27 @@ for (const needsFetch of [false, true]) {
   });
 }
 
+test('prepareWorkspace reports a failed local commit checkout as exit 1', async (t) => {
+  const env = fixture(t);
+  env.mock('gh', 'exit 0');
+  env.mock('git', `case "$1" in
+    cat-file) exit 0 ;;
+    checkout) echo 'connection reset' >&2; exit 128 ;;
+    *) exit 99 ;;
+  esac`);
+  await assert.rejects(prepareWorkspace({
+    workspace: env.directory,
+    repository: 'example/repo',
+    issue: '7',
+    client: githubClient('ghs_fixture', async () => issueResponse()),
+    checkout: { commit: taskHead },
+  }), {
+    exitCode: 1,
+    message: 'Commit checkout failed: could not check out ' + taskHead.slice(0, 7),
+  });
+  assert.deepEqual(env.calls('git'), ['cat-file -e ' + taskHead + '^{commit}', 'checkout --detach ' + taskHead]);
+});
+
 for (const isTransient of [false, true]) {
   test('prepareWorkspace reports a ' + (isTransient ? 'transient' : 'permanent') + ' commit fetch failure', async (t) => {
     const env = fixture(t);
@@ -484,8 +505,8 @@ for (const isTransient of [false, true]) {
     }), {
       exitCode: isTransient ? 75 : 1,
       message: isTransient
-        ? 'Commit checkout failed: GitHub temporarily unavailable'
-        : 'Commit checkout failed: GitHub request failed',
+        ? 'Commit fetch failed: GitHub temporarily unavailable'
+        : 'Commit fetch failed: GitHub request failed',
     });
     assert.deepEqual(delays, isTransient ? [2_000] : []);
     assert.deepEqual(env.calls('git'), ['cat-file -e ' + taskHead + '^{commit}', ...Array(isTransient ? 2 : 1).fill('fetch origin ' + taskHead)]);
