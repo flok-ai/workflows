@@ -10,7 +10,7 @@ See [contract.yaml](contract.yaml).
 
 | Phase | Does |
 |---|---|
-| setup | Downloads and verifies the plan, fetches the issue, checks out the PR, and saves the review |
+| setup | Downloads and verifies the plan, fetches the issue, checks out the PR, installs npm dependencies for npm checkouts, and saves the review |
 | work | Goose makes signed fix commits locally and drafts the reply |
 | handoff | Verifies the PR branch, pushes the fixes, posts the reply, and records `.fix-pushed` |
 | post | Reports the step |

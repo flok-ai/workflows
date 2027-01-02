@@ -18,10 +18,13 @@ Write /workspace/summary.md before finishing, including when stopping for a fail
 
 - Where in the transcript or the pull request a reader should look.
 
-Use the dependencies prepared by setup. First read /workspace/dependencies.log
-if it exists. Reinstall only if it records a failure or package.json changed
-after setup.
-Report a failed install of the reviewed commit as a finding.
+Setup attempts to install npm dependencies for a root package.json in an
+npm checkout. Read /workspace/dependencies.log if it exists. Install npm
+dependencies if they are missing, incomplete, or package.json changed.
+You may also install any other dependencies the repository needs.
+
+Report an install failure as a finding only if the PR change caused it.
+Otherwise, record which checks you could not run because of the install failure.
 
 1. Read /workspace/plan.md, /workspace/issue.json (including its comments), and /workspace/pr.diff. The reviewed commit is checked out in /workspace/repository. If a required input is missing or unreadable, stop without writing a verdict. An empty diff is valid.
 

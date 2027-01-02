@@ -32,9 +32,10 @@ prompt: |
 
   - Where in the transcript or the pull request a reader should look.
 
-  Use the dependencies prepared by setup. First read /workspace/dependencies.log
-  if it exists. Reinstall only if it records a failure or package.json changed
-  after setup.
+  Setup attempts to install npm dependencies for a root package.json in an
+  npm checkout. Read /workspace/dependencies.log if it exists. Install npm
+  dependencies if they are missing, incomplete, or package.json changed.
+  You may also install any other dependencies the repository needs.
 
   1. Read /workspace/plan.md and /workspace/issue.json (including comments)
      and the applicable repository instructions in /workspace/repository.

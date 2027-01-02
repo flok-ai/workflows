@@ -431,10 +431,17 @@ test('planner setup skips npm even when the checkout has a package.json', async 
 });
 
 for (const {
-  command, script, outcome,
+  command, lockfile, script, outcome,
 } of [
     {
       command: 'ci',
+      lockfile: 'package-lock.json',
+      script: 'seq 205; echo stderr-tail >&2; (sleep 3; test ! -d "$TEST_DIR" || touch "$TEST_DIR/background-finished") &',
+      outcome: 'succeeded (exit 0)',
+    },
+    {
+      command: 'ci',
+      lockfile: 'npm-shrinkwrap.json',
       script: 'seq 205; echo stderr-tail >&2',
       outcome: 'succeeded (exit 0)',
     },
@@ -449,8 +456,10 @@ for (const {
       outcome: 'timed out after 300s',
     },
     { outcome: 'no package.json' },
+    { lockfile: 'pnpm-lock.yaml' },
+    { lockfile: 'yarn.lock' },
   ]) {
-  test('workspace dependency setup handles ' + outcome, async (t) => {
+  test('workspace dependency setup handles ' + (lockfile ?? outcome), async (t) => {
     const env = fixture(t);
     const warning = t.mock.method(
       console, 'warn', () => {},
@@ -461,14 +470,14 @@ for (const {
       else
         test -f cloned
         touch pr-checked-out
-        ${command ? 'echo "{}" > package.json' : ''}
-        ${command === 'ci' ? 'echo "{}" > package-lock.json' : ''}
+        ${command || lockfile ? 'echo "{}" > package.json' : ''}
+        ${lockfile ? 'touch ' + lockfile : ''}
       fi`);
     env.mock('npm', `set -e
       test -f pr-checked-out
       test "$npm_config_cache" = /tmp/npm-cache
       ${script ?? 'exit 99'}`);
-    if (outcome.startsWith('timed out')) {
+    if (outcome?.startsWith('timed out')) {
       env.mock('timeout', `set -e
         real_timeout=$(command -p -v timeout)
         if [ "$5" = -c ] && [ "$7" = npm-install ]; then
@@ -494,10 +503,12 @@ for (const {
       assert.equal(warning.mock.callCount(), 0);
       return;
     }
-    assert.deepEqual(env.calls('npm'), [command + ' --include=dev']);
+    const npmArgs = command === 'ci' ? 'ci --include=dev' : 'install --include=dev --no-package-lock';
+    assert.deepEqual(env.calls('npm'), [npmArgs]);
     const log = env.read('dependencies.log');
-    assert.ok(log.startsWith(`Command: npm ${command} --include=dev\nResult: ${outcome}\n\n`));
+    assert.ok(log.startsWith(`Command: npm ${npmArgs}\nResult: ${outcome}\n\n`));
     if (command === 'ci') {
+      assert.throws(() => env.read('background-finished'), { code: 'ENOENT' });
       assert.equal(log.split('\n\n')[1], Array.from({ length: 199 }, (_, i) => i + 7).join('\n') + '\nstderr-tail\n');
       assert.equal(warning.mock.callCount(), 0);
     } else {
