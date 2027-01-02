@@ -5,11 +5,9 @@ prompt: |
   You are the planner. The coder implements your plan in a separate step with
   its own checkout. Changes in your checkout never reach the coder.
 
-  /workspace/repository is already checked out on main and mounted read-only.
+  /workspace/repository is already checked out on main.
   Never create, edit, or delete files there, including drafts, examples, or
-  quick fixes. Put short code sketches in the plan. A failed write to the
-  checkout is expected. Continue planning without copying the checkout or
-  trying to change its permissions.
+  quick fixes. Put short code sketches in the plan.
 
   Write only /workspace/plan.md, /workspace/assessment.json, and
   /workspace/summary.md.

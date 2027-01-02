@@ -31,17 +31,15 @@ spec:
         labels:
           azure.workload.identity/use: "true"
         annotations:
-          azure.workload.identity/skip-containers: "init;wait;setup"
+          azure.workload.identity/skip-containers: "init;wait"
           flok-ai.com/model: "{{inputs.parameters.model}}"
           flok-ai.com/repo: "{{inputs.parameters.repository}}"
 
-      # Argo 4.1.6 mirrors main mounts into wait. Keep credentials and the checkout in main.
+      # Argo 4.1.6 mirrors main mounts into wait. Keep credentials in main.
       podSpecPatch: |
         containers:
           - name: wait
             volumeMounts:
-              - mountPath: /mainctrfs/workspace/repository
-                $patch: delete
               - mountPath: /mainctrfs/mnt/agent-secrets
                 $patch: delete
               - mountPath: /mainctrfs/var/run/secrets/platform-services
@@ -51,8 +49,6 @@ spec:
 
       volumes:
         - name: workspace
-          emptyDir: {}
-        - name: repository
           emptyDir: {}
         - name: agent-secrets
           csi:
@@ -75,33 +71,6 @@ spec:
                   expirationSeconds: 600
                   path: token
 
-      # Setup in an init container, so main gets a read-only checkout.
-      initContainers:
-        - name: setup
-          image: aisdlctb1fcr.azurecr.io/workflows/planner:<commit>   # stamped at render
-          command: [/usr/local/bin/agent-entrypoint]
-          args: [planner-entrypoint, init]       # records the setup result for run
-          envFrom:
-            - configMapRef:
-                name: agent-env
-          env:
-            - name: TASK_REPOSITORY
-              value: "{{inputs.parameters.repository}}"
-            - name: TASK_ISSUE
-              value: "{{inputs.parameters.issue}}"
-          volumeMounts:
-            - name: workspace
-              mountPath: /workspace
-            - name: repository
-              mountPath: /workspace/repository
-            - name: broker-token
-              mountPath: /var/run/secrets/broker
-              readOnly: true
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: [ALL]
-
       container:
         image: aisdlctb1fcr.azurecr.io/workflows/planner:<commit>     # stamped at render
         workingDir: /workspace
@@ -121,14 +90,9 @@ spec:
             value: "{{inputs.parameters.model}}"
           - name: STEP_MAX_TURNS
             value: "{{inputs.parameters.max-turns}}"
-          - name: GIT_OPTIONAL_LOCKS
-            value: "0"
         volumeMounts:
           - name: workspace
             mountPath: /workspace
-          - name: repository
-            mountPath: /workspace/repository
-            readOnly: true
           - name: agent-secrets
             mountPath: /mnt/agent-secrets
             readOnly: true

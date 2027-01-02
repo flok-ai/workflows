@@ -35,7 +35,7 @@ Platform context, threat model and design principles: [../AGENTS.md](../AGENTS.m
 - A workflow's Kustomization generates `values-<name>`. The `config.kubernetes.io/local-config` annotation keeps it off the cluster. The local `replacements.yaml` copies each value into its template.
 - Keep parameter defaults as strings. Give each replacement target an existing `value: ""` (or `image: ""`, or annotation `""`). A field created with `options.create: true` can render a value like `"60"` as a number.
 - The agent-base tag for step images lives in `docker-bake.hcl`. poc and agent-smoke-test set `AGENT_BASE_IMAGE` in their own `values.env` because they run agent-base directly. Pin by immutable tag.
-- The generated factory-v1 overlay uses a render-only `build-version` ConfigMap to set the step image tags, including the planner setup container, and foreman's `workflows-version` argument from `git describe`. Foreman's `workflow-type` comes from the rendered WorkflowTemplate name. For poc, `make render-poc` sets foreman's version on the standalone render.
+- The generated factory-v1 overlay uses a render-only `build-version` ConfigMap to set the step image tags and foreman's `workflows-version` argument from `git describe`. Foreman's `workflow-type` comes from the rendered WorkflowTemplate name. For poc, `make render-poc` sets foreman's version on the standalone render.
 
 ## Sharing and preview names
 

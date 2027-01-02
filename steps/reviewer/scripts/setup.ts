@@ -2,13 +2,11 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defaultReadPolicy, githubClient, pullNumber, repositoryParts } from '../../shared/github.ts';
 import * as flok from '../../shared/index.ts';
-import { writeIssue } from '../../shared/issue.ts';
 import { platformServices } from '../../shared/platform-services.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
+import { prepareWorkspace } from '../../shared/workspace.ts';
 import {
   DIFF_FILE,
-  ISSUE_FILE,
-  PLAN_FILE,
   PR_SNAPSHOT_FILE,
 } from './workspace-files.ts';
 
@@ -84,14 +82,14 @@ export async function reviewerSetup(
 ) {
   const repo        = repositoryParts(repository);
   const pull_number = pullNumber(repository, prUrl);
-  const planPath    = join(workspace, PLAN_FILE);
-  const issuePath   = join(workspace, ISSUE_FILE);
 
-  await flok.downloadPlan(planService, planPath);
-  console.log('Plan downloaded and verified');
-  await writeIssue(
-    client, repository, issue, issuePath, defaultReadPolicy,
-  );
+  await prepareWorkspace({
+    workspace,
+    repository,
+    issue,
+    client,
+    planService,
+  });
 
   const snapshot = await fetchPullRequestSnapshot(
     client, repo, pull_number,

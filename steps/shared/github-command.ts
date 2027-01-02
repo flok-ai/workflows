@@ -92,7 +92,7 @@ export async function cloneRepository(
   await githubRetry(
     async (attempt) => {
       if (attempt > 1) {
-      // The planner's checkout directory is a mounted volume.
+        // A failed clone may leave files that would block the next attempt.
         for (const entry of await readdir(destination)) {
           await rm(join(destination, entry), {
             recursive: true,
