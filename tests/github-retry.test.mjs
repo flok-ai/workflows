@@ -433,6 +433,86 @@ test('prepareWorkspace reports a permanent issue lookup failure as exit 1', asyn
   assert.deepEqual(env.calls('gh'), []);
 });
 
+for (const needsFetch of [false, true]) {
+  test('prepareWorkspace checks out a commit ' + (needsFetch ? 'after fetching it' : 'from the clone'), async (t) => {
+    const env = fixture(t);
+    env.mock('gh', 'touch "$4/cloned"');
+    env.mock('git', `set -e
+      test -f cloned
+      case "$1" in
+        cat-file) exit ${needsFetch ? 1 : 0} ;;
+        fetch) touch fetched ;;
+        checkout)
+          ${needsFetch ? 'test -f fetched' : ':'}
+          touch detached ;;
+        *) exit 1 ;;
+      esac`);
+    await prepareWorkspace({
+      workspace: env.directory,
+      repository: 'example/repo',
+      issue: '7',
+      client: githubClient('ghs_fixture', async () => issueResponse()),
+      checkout: { commit: taskHead },
+    });
+
+    assert.deepEqual(env.calls('gh'), ['repo clone example/repo ' + join(env.directory, 'repository')]);
+    assert.deepEqual(env.calls('git'), [
+      'cat-file -e ' + taskHead + '^{commit}',
+      ...(needsFetch ? ['fetch origin ' + taskHead] : []),
+      'checkout --detach ' + taskHead,
+    ]);
+    assert.equal(env.read('repository/detached'), '');
+  });
+}
+
+test('prepareWorkspace reports a failed local commit checkout as exit 1', async (t) => {
+  const env = fixture(t);
+  env.mock('gh', 'exit 0');
+  env.mock('git', `case "$1" in
+    cat-file) exit 0 ;;
+    checkout) echo 'connection reset' >&2; exit 128 ;;
+    *) exit 99 ;;
+  esac`);
+  await assert.rejects(prepareWorkspace({
+    workspace: env.directory,
+    repository: 'example/repo',
+    issue: '7',
+    client: githubClient('ghs_fixture', async () => issueResponse()),
+    checkout: { commit: taskHead },
+  }), {
+    exitCode: 1,
+    message: 'Commit checkout failed: could not check out ' + taskHead.slice(0, 7),
+  });
+  assert.deepEqual(env.calls('git'), ['cat-file -e ' + taskHead + '^{commit}', 'checkout --detach ' + taskHead]);
+});
+
+for (const isTransient of [false, true]) {
+  test('prepareWorkspace reports a ' + (isTransient ? 'transient' : 'permanent') + ' commit fetch failure', async (t) => {
+    const env = fixture(t);
+    const { delays, wait } = collectDelays();
+    env.mock('gh', 'exit 0');
+    env.mock('git', `if [ "$1" = fetch ]; then
+      echo '${isTransient ? 'HTTP 503' : 'not our ref'}' >&2
+    fi
+    exit 128`);
+    await assert.rejects(prepareWorkspace({
+      workspace: env.directory,
+      repository: 'example/repo',
+      issue: '7',
+      client: githubClient('ghs_fixture', async () => issueResponse()),
+      checkout: { commit: taskHead },
+      wait,
+    }), {
+      exitCode: isTransient ? 75 : 1,
+      message: isTransient
+        ? 'Commit fetch failed: GitHub temporarily unavailable'
+        : 'Commit fetch failed: GitHub request failed',
+    });
+    assert.deepEqual(delays, isTransient ? [2_000] : []);
+    assert.deepEqual(env.calls('git'), ['cat-file -e ' + taskHead + '^{commit}', ...Array(isTransient ? 2 : 1).fill('fetch origin ' + taskHead)]);
+  });
+}
+
 for (const status of [128, 75]) {
   test('prepareWorkspace normalizes clone and PR checkout failures for status ' + status, async (t) => {
     const env = fixture(t);

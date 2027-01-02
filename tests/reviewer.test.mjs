@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { githubClient } from '../steps/shared/github.ts';
 import { reviewerHandoff } from '../steps/reviewer/scripts/handoff.ts';
@@ -29,6 +29,30 @@ function mockReviewer(t) {
   const read = (name) => readFileSync(join(directory, name), 'utf8');
   const planService = fixturePlanService();
   const calls = [];
+  const originalPath = process.env.PATH;
+  process.env.PATH = directory + delimiter + originalPath;
+  t.after(() => {
+    process.env.PATH = originalPath;
+  });
+  writeFileSync(
+    join(directory, 'gh'), `#!/bin/sh
+set -e
+test "$1 $2 $3" = "repo clone ${repository}"
+grep -qF '${reviewedCommit}' "$4/../.review-pr.json"
+touch "$4/cloned"
+`, { mode: 0o700 },
+  );
+  writeFileSync(
+    join(directory, 'git'), `#!/bin/sh
+set -e
+test -f cloned
+case "$*" in
+  'cat-file -e ${reviewedCommit}^{commit}') ;;
+  'checkout --detach ${reviewedCommit}') printf '%s' "$3" > checked-out ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o700 },
+  );
   function client({
     liveHead = reviewedCommit,
     diff = '',
@@ -102,6 +126,8 @@ for (const diff of ['diff --git a/example b/example\n', '']) {
     const reviewer = mockReviewer(t);
     await reviewer.setup({ diff });
     assert.deepEqual(JSON.parse(reviewer.read('.review-pr.json')), pr);
+    assert.equal(reviewer.read('repository/checked-out'), reviewedCommit);
+    assert.equal(reviewer.read('plan.md'), 'Fixture plan\n');
     assert.deepEqual(JSON.parse(reviewer.read('issue.json')), {
       number: 7,
       body: 'Fixture body',
@@ -111,11 +137,12 @@ for (const diff of ['diff --git a/example b/example\n', '']) {
     });
     assert.equal(reviewer.read('pr.diff'), diff);
     assert.deepEqual(reviewer.calls.map((call) => call.endpoint), [
-      '/graphql',
       '/repos/' + repository + '/pulls/42',
+      '/graphql',
       '/repos/' + repository + '/compare/' + baseCommit + '...' + reviewedCommit,
     ]);
-    assert.ok(reviewer.calls.slice(1).every((call) => call.method === 'GET'));
+    assert.equal(reviewer.calls[0].method, 'GET');
+    assert.equal(reviewer.calls[2].method, 'GET');
     assert.equal(reviewer.calls[2].accept, 'application/vnd.github.diff');
   });
 }

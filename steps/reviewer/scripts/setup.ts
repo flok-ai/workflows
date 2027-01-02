@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { defaultReadPolicy, githubClient, pullNumber, repositoryParts } from '../../shared/github.ts';
+import { defaultReadPolicy, githubClient, isGitCommitSha, pullNumber, repositoryParts } from '../../shared/github.ts';
 import * as flok from '../../shared/index.ts';
 import { platformServices } from '../../shared/platform-services.ts';
 import { PhaseError, runPhase } from '../../shared/run-phase.ts';
@@ -31,7 +31,7 @@ type PullRequestResponse = Awaited<ReturnType<GitHubClient['getPullRequest']>>['
 function toPullRequestSnapshot(pr: PullRequestResponse, expectedNumber: number): PullRequestSnapshot {
   const baseRefOid = pr.base?.sha;
   const headRefOid = pr.head?.sha;
-  if (pr.number !== expectedNumber || !baseRefOid || !headRefOid) {
+  if (pr.number !== expectedNumber || !isGitCommitSha(baseRefOid) || !isGitCommitSha(headRefOid)) {
     throw new PhaseError('GitHub returned incomplete pull request metadata');
   }
   return {
@@ -82,6 +82,10 @@ export async function reviewerSetup(
 ) {
   const repo        = repositoryParts(repository);
   const pull_number = pullNumber(repository, prUrl);
+  const snapshot    = await fetchPullRequestSnapshot(
+    client, repo, pull_number,
+  );
+  await writeFile(join(workspace, PR_SNAPSHOT_FILE), JSON.stringify(snapshot) + '\n');
 
   await prepareWorkspace({
     workspace,
@@ -89,12 +93,8 @@ export async function reviewerSetup(
     issue,
     client,
     planService,
+    checkout: { commit: snapshot.headRefOid },
   });
-
-  const snapshot = await fetchPullRequestSnapshot(
-    client, repo, pull_number,
-  );
-  await writeFile(join(workspace, PR_SNAPSHOT_FILE), JSON.stringify(snapshot) + '\n');
 
   // Compare the captured commits so a push during setup cannot change the diff.
   const diff = await fetchDiffBetweenCommits(

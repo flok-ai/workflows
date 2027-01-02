@@ -153,7 +153,7 @@ make submit-workflow \
 | `coder_fix_model` | `openai/gpt-5.2-codex` | `CODER_FIX_MODEL` |
 | `planner_max_turns` | `60` | `PLANNER_MAX_TURNS` |
 | `coder_max_turns` | `150` | `CODER_MAX_TURNS` |
-| `reviewer_max_turns` | `50` | `REVIEWER_MAX_TURNS` |
+| `reviewer_max_turns` | `100` | `REVIEWER_MAX_TURNS` |
 | `coder_fix_max_turns` | `100` | `CODER_FIX_MAX_TURNS` |
 
 Override example:
