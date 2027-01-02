@@ -3,9 +3,9 @@
 #   docker buildx bake --load               every step in the default group
 
 # Base toolchain for every agent step. Change it here only.
-# ACR tags are immutable. Agent-images release v0.6.0 is tagged agent-base:0.6.0 (no "v").
+# ACR tags are immutable. Agent-images release v0.7.0 is tagged agent-base:0.7.0 (no "v").
 variable "AGENT_BASE_IMAGE" {
-  default = "aisdlctb1fcr.azurecr.io/agent-base:0.6.0"
+  default = "aisdlctb1fcr.azurecr.io/agent-base:0.7.0"
 }
 
 # Base for foreman and run-reporter, which run TypeScript and no agent. Change it here only.

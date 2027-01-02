@@ -8,7 +8,10 @@ FROM ${AGENT_BASE_IMAGE}
 USER 0:0
 # hadolint ignore=DL3022
 COPY --from=project package.json package-lock.json /opt/flok/
-RUN npm ci --omit=dev --ignore-scripts --no-audit --prefix /opt/flok
+# Root runs the install with HOME=/home/goose from agent-base. A throwaway cache keeps
+# root-owned files out of /home/goose/.npm, which the agent's npm uses as uid 1000.
+RUN npm ci --omit=dev --ignore-scripts --no-audit --prefix /opt/flok --cache /tmp/npm-cache \
+ && rm -rf /tmp/npm-cache
 USER 1000:1000
 
 # shared is a Bake named context (docker-bake.hcl), which hadolint cannot see.
