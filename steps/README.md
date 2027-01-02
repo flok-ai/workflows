@@ -159,3 +159,5 @@ To build a specific image, e.g. [reviewer](./reviewer/Dockerfile) run:
 # Builds the reviewer image only, tagged `local`
 REVISION=$(git describe --always --dirty) docker buildx bake reviewer --load
 ```
+
+For reviewer evals on Apple silicon, `make build-local-reviewer` builds the reviewer for `linux/arm64`, tagged `local`.
