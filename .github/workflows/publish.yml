@@ -1,6 +1,7 @@
 name: Publish step images
 
-# Every push to main and every release tag runs the CI checks, then publishes the six factory-v1 step images.
+# Every push to main and every release tag runs the CI checks, then publishes the six factory-v1 step images
+# for linux/amd64 and linux/arm64 under one tag each.
 # The image tag is `git describe --tags --always`, the same version make render-workflows
 # stamps into the templates: v0.3.0-39-g2dfd69c on main, v0.4.0 on a release tag.
 on:
@@ -42,6 +43,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+
+      # Both platforms build on this amd64 runner. QEMU runs the arm64 build steps, and the
+      # docker-container builder Buildx sets up can build a multi-platform image.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Sign in to Azure with OIDC
         uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
