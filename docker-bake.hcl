@@ -4,9 +4,10 @@
 #   make publish-factory-images             linux/amd64 and linux/arm64 under one tag, pushed
 
 # Base toolchain for every agent step. Change it here only.
-# ACR tags are immutable. Agent-images release v0.7.0 is tagged agent-base:0.7.0 (no "v").
+# ACR tags are immutable. Agent-images release v0.8.0 is tagged agent-base:0.8.0 (no "v").
+# 0.8.0 is the first agent-base published for linux/amd64 and linux/arm64.
 variable "AGENT_BASE_IMAGE" {
-  default = "aisdlctb1fcr.azurecr.io/agent-base:0.7.0"
+  default = "aisdlctb1fcr.azurecr.io/agent-base:0.8.0"
 }
 
 # Base for foreman and run-reporter, which run TypeScript and no agent. Change it here only.
