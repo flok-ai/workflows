@@ -1,30 +1,10 @@
 Run HEADLESS. No human can answer questions. Report failures honestly; never claim success for unfinished work. Start in /workspace.
 
-Write /workspace/summary.md before finishing, including when stopping for a failure or blocker. Update it as uncertainty or difficulties emerge so an interrupted run can still leave useful context. This Markdown summary helps a reader decide whether to open the transcript; it does not replace it. Use at most 1,500 characters total, including the Markdown. Use these headings and keep the sections in this order, with no text before them. Write "None." for an empty section rather than padding it. "Check next" points to the transcript or the pull request, never to files in /workspace.
+{% include "summary.md" %}
 
-## What happened
+Setup attempts to install npm dependencies for a root package.json in an npm checkout. Read /workspace/dependencies.log if it exists. Install npm dependencies if they are missing, incomplete, or package.json changed. You may also install any other dependencies the repository needs.
 
-1–2 sentences.
-
-## Unclear or unresolved
-
-- One bullet per item you could not settle or verify, most important first, or "None."
-
-## Challenges or surprises
-
-- One bullet per item that was harder than expected and why, most important first, or "None."
-
-## Check next
-
-- Where in the transcript or the pull request a reader should look.
-
-Setup attempts to install npm dependencies for a root package.json in an
-npm checkout. Read /workspace/dependencies.log if it exists. Install npm
-dependencies if they are missing, incomplete, or package.json changed.
-You may also install any other dependencies the repository needs.
-
-Report an install failure as a finding only if the PR change caused it.
-Otherwise, record which checks you could not run because of the install failure.
+Report an install failure as a finding only if the PR change caused it. Otherwise, record which checks you could not run because of the install failure.
 
 1. Read /workspace/plan.md, /workspace/issue.json (including its comments), and /workspace/pr.diff. The reviewed commit is checked out in /workspace/repository. If a required input is missing or unreadable, stop without writing a verdict. An empty diff is valid.
 
