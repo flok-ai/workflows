@@ -61,11 +61,15 @@ build-factory-images:
 	  docker buildx bake --load
 
 # Publishes the same images: builds and pushes them to ACR, tagged with the workflows version.
+# Each tag holds linux/amd64 and linux/arm64, so the cluster and Apple silicon both run natively.
 # ACR tags are immutable, so a dirty checkout is refused. Run az acr login first:
-# without it the push fails.
+# without it the push fails. Building both platforms needs a docker-container Buildx builder
+# and, for the other platform, QEMU.
+PUBLISH_PLATFORMS ?= linux/amd64,linux/arm64
+
 publish-factory-images: require-clean-checkout
-	@echo 'Building and pushing all factory-v1 step images, tagged $(WORKFLOWS_VERSION)'
-	TAG=$(WORKFLOWS_VERSION) REVISION=$(WORKFLOWS_VERSION) \
+	@echo 'Building and pushing all factory-v1 step images for $(PUBLISH_PLATFORMS), tagged $(WORKFLOWS_VERSION)'
+	TAG=$(WORKFLOWS_VERSION) REVISION=$(WORKFLOWS_VERSION) PLATFORMS=$(PUBLISH_PLATFORMS) \
 	  docker buildx bake --push
 
 require-clean-checkout:

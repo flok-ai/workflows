@@ -145,6 +145,11 @@ make publish-factory-images
 - The tag is `make workflows-version`. With uncommitted changes it ends in `-dirty`.
 - `make publish-factory-images` refuses a dirty checkout: ACR tags are immutable, so a pushed tag has to match committed code. Commit first, including changes to the `Makefile` itself.
 - `make build-factory-images IMAGE_TAG=local` builds with a scratch tag instead.
+- Platforms:
+  - `make build-factory-images` and `docker buildx bake --load` build for this machine's platform, so `linux/arm64` on Apple silicon. `--load` takes one platform only.
+  - `make publish-factory-images` builds `linux/amd64` and `linux/arm64` and pushes both under one tag. The cluster pulls the amd64 image and Apple silicon the arm64 one. It needs a Buildx builder that can build several platforms (the `docker-container` driver, as in CI) and QEMU for the other platform.
+  - `PLATFORMS=linux/amd64 docker buildx bake reviewer --load` builds one other platform, for example to match the cluster.
+  - agent-base is published for both platforms from 0.8.0.
 
 ### Build specific image
 

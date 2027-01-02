@@ -1,6 +1,7 @@
-# Builds one image per step, for linux/amd64.
-#   docker buildx bake reviewer --load      one step, tag "local"
+# Builds one image per step.
+#   docker buildx bake reviewer --load      one step for this machine's platform, tag "local"
 #   docker buildx bake --load               every step in the default group
+#   make publish-factory-images             linux/amd64 and linux/arm64 under one tag, pushed
 
 # Base toolchain for every agent step. Change it here only.
 # ACR tags are immutable. Agent-images release v0.7.0 is tagged agent-base:0.7.0 (no "v").
@@ -19,11 +20,11 @@ variable "REVISION" {
   default = ""
 }
 
-# agent-base is published for linux/amd64 only, so a native build on Apple silicon finds
-# no base image. Builds there run under emulation. The cluster runs linux/amd64, so the
-# Node step images use the same platform.
-variable "PLATFORM" {
-  default = "linux/amd64"
+# Comma-separated platforms, for example "linux/amd64,linux/arm64". Empty builds for this
+# machine's platform: linux/arm64 on Apple silicon, linux/amd64 on the cluster's nodes.
+# --load takes one platform only, so local builds keep the default. Publishing sets both.
+variable "PLATFORMS" {
+  default = ""
 }
 
 # "local" marks an image built on a laptop or in the dev container. CI and published
@@ -46,7 +47,7 @@ target "_agent-step" {
     shared  = "steps/shared"
     project = "."
   }
-  platforms = [PLATFORM]
+  platforms = PLATFORMS == "" ? [] : split(",", PLATFORMS)
   # The base image carries Goose's own labels (title, version, created, …).
   # Each is overwritten here so a step image doesn't claim to be Goose.
   labels = {
@@ -107,7 +108,7 @@ target "_node-step" {
   contexts = {
     scripts = "scripts"
   }
-  platforms = [PLATFORM]
+  platforms = PLATFORMS == "" ? [] : split(",", PLATFORMS)
   labels = {
     "org.opencontainers.image.created"     = timestamp()
     "org.opencontainers.image.description" = "Flok workflows step, built FROM the pinned Node image"
