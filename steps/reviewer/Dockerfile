@@ -21,4 +21,6 @@ COPY --from=shared report-step.ts post.ts platform-services.ts index.ts plans.ts
 # hadolint ignore=DL3022
 COPY --from=shared --chmod=0555 entrypoint.sh /usr/local/bin/reviewer-entrypoint
 COPY recipe.yaml prompt.md contract.yaml /opt/flok/
+# hadolint ignore=DL3022
+COPY --from=shared summary.md /opt/flok/
 COPY scripts/ /opt/flok/steps/reviewer/scripts/

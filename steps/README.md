@@ -20,19 +20,21 @@ Each agent step (`planner`, `coder`, `reviewer`, `coder-fix`) has its own folder
 
 ### Image contents
 
-Each image is built `FROM agent-base`, which provides the toolchain (Goose, `gh`, Git, Node). The image adds only its own step's files:
+Each image is built `FROM agent-base`, which provides the toolchain (Goose, `gh`, Git, Node). The image adds its step's files and the shared files it uses.
 
 ```
 <step>/
 ├── Dockerfile
 ├── contract.yaml            → /opt/flok/contract.yaml
 ├── recipe.yaml              → /opt/flok/recipe.yaml
-├── prompt.md                → /opt/flok/prompt.md (reviewer; the recipe includes it)
+├── prompt.md                → /opt/flok/prompt.md (the recipe includes it)
 ├── scripts/                 → /opt/flok/steps/<step>/scripts/
 │   ├── setup.ts
 │   ├── work.sh
 │   └── handoff.ts
 └── workflow-template.yaml   # not in the image: workflows call it through templateRef
+shared/
+└── summary.md               → /opt/flok/summary.md (prompt.md includes it)
 ```
 
 #### Shared Scripts
