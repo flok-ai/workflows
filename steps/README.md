@@ -41,7 +41,7 @@ Each image installs `entrypoint.sh` as `/usr/local/bin/<step>-entrypoint` and co
 - `index.ts` exposes plan upload and download. `plans.ts` handles the signed transfer and integrity checks.
 - `platform-services.ts` holds the service address and token reader used by plan transfer and step reporting. `post.ts` reads the recorded start time and calls the reporter with the role and exit status.
 - `github.ts` holds the shared GitHub helpers. `github-client.ts` is the Octokit client that takes a request policy for each call, with `github-attempt.ts` and `github-retry.ts` underneath. Agent-step images install `@octokit/rest` from the root lockfile. `issue.ts` writes the shared issue document in the shape used by the step contracts. `files.ts` reads files without their trailing newlines. `review-verdict.ts` defines the reviewer's verdicts for the reviewer and coder-fix.
-- `workspace.ts` prepares inputs in order. It downloads and verifies the plan when needed, saves the issue, then checks out a branch or pull request when needed.
+- `workspace.ts` prepares inputs in order. It downloads and verifies the plan when needed, saves the issue, then checks out a branch, pull request or commit when needed. Reviewer setup captures the PR commits first so its writable checkout, diff and posted review refer to the same head.
 - `github-command.ts` runs Git and the GitHub CLI for clone, checkout and push. It wraps commands with GNU `timeout` and keeps command stderr separate from the timeout monitor's diagnostics.
 
 #### Configured in workflows
@@ -95,6 +95,7 @@ Setup and handoff retry safe GitHub calls after HTTP 408, HTTP 5xx, or a transpo
 | --- | --- | --- | --- |
 | GitHub REST and GraphQL reads | 15 s | 4 for planner, 3 elsewhere | `GITHUB_ATTEMPT_TIMEOUT` |
 | Git push, remote lookup and PR checkout | 60 s | 3 | `GITHUB_GIT_TIMEOUT` |
+| Fetch of a missing reviewed commit | 60 s | 2 | `GITHUB_GIT_TIMEOUT` |
 | Clone | 180 s | 2 | `GITHUB_CLONE_TIMEOUT` |
 
 GitHub request policies specify a timeout, retry delays and a retry test. Shared workspace setup owns the clone policy, and steps can override the default read policy. The GitHub client in `github-client.ts` takes a policy for each call. Reads retry on any transient failure. Writes retry only when GitHub cannot have received the request, and otherwise check what landed before repeating.
@@ -111,11 +112,11 @@ The default timeouts and pauses give these upper bounds for GitHub calls, includ
 | Step | GitHub calls | Pod deadline |
 | --- | --- | --- |
 | Planner | 524 s | 600 s |
-| Reviewer | 226 s | 300 s |
+| Reviewer | 714 s | 900 s |
 | Coder | 1,024 s | 1,200 s |
 | Coder-fix | 970 s | 1,080 s |
 
-The pod deadlines also cover model work and platform-services calls. The factory-v1 workflow deadline is 3,600 seconds and covers the sequential pods, including foreman and run reporting. Recalculate both budgets before increasing any timeout override.
+The pod deadlines also cover model work and platform-services calls. The factory-v1 workflow deadline is 4,200 seconds and covers the sequential pods, including foreman and run reporting. Recalculate both budgets before increasing any timeout override.
 
 ### Step contracts
 

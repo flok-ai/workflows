@@ -2,6 +2,8 @@
 step: reviewer
 
 inputs:
+  - path: /workspace/repository
+    format: Writable Git checkout of the captured PR head commit
   - path: /workspace/plan.md
     format: Markdown plan
   - path: /workspace/issue.json
